@@ -1,0 +1,4304 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>AX Chatbot</title>
+
+<!-- PWA: 홈 화면에 추가하면 앱처럼 실행되도록 -->
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#f7f8fa">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  :root {
+    --bg: #f7f8fa;
+    --panel: #ffffff;
+    --sidebar: #eef1f5;
+    --bubble-user: #3b6ef6;
+    --bubble-bot: #eef1f5;
+    --text: #1a1d23;
+    --text-dim: #6b7280;
+    --accent: #3b6ef6;
+    --border: #e2e5eb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;   /* 구형 브라우저 대비 기본값 */
+    height: 100dvh;  /* 모바일 주소창 나타남/사라짐에 따라 정확히 높이 재계산 (galaxy 등 최신 브라우저) */
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* ---------- 사이드바 ---------- */
+  #sidebar {
+    --sidebar: #14161c;
+    --panel: #1f222c;
+    --text: #e8e9ee;
+    --text-dim: #9aa0ab;
+    --border: #2a2f3d;
+    width: 260px;
+    min-width: 260px;
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+  }
+  #sidebar-header {
+    padding: 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  #new-chat {
+    width: 100%;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #search-input {
+    width: 100%;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12px;
+    outline: none;
+  }
+  #search-input:focus {
+    border-color: var(--accent);
+  }
+  #search-input::placeholder {
+    color: var(--text-dim);
+  }
+  .session-snippet {
+    font-size: 11px;
+    color: var(--text-dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: 2px;
+  }
+  #session-list {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 8px;
+  }
+  .session-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 10px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-bottom: 2px;
+  }
+  .session-item:hover {
+    background: var(--panel);
+  }
+  .session-item.active {
+    background: var(--panel);
+    color: var(--text);
+  }
+  .session-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .session-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .session-delete {
+    opacity: 0;
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 14px;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .session-item:hover .session-delete {
+    opacity: 1;
+  }
+  .session-delete:hover {
+    color: #dc2626;
+    background: rgba(0,0,0,0.05);
+  }
+  #sidebar-empty {
+    color: var(--text-dim);
+    font-size: 12px;
+    padding: 12px 10px;
+  }
+
+  /* ---------- 메인 채팅 영역 ---------- */
+  #main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  header {
+    --panel: #1f222c;
+    --text: #e8e9ee;
+    --text-dim: #9aa0ab;
+    --border: #2a2f3d;
+    background: #14161c;
+    color: var(--text);
+    padding: calc(16px + env(safe-area-inset-top)) 20px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  header .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #3ddc84;
+    flex-shrink: 0;
+  }
+  header h1 {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  header .header-sub {
+    font-size: 12px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  #menu-toggle {
+    display: none;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 16px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  #sidebar-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 39;
+  }
+  #docs-btn, #report-btn, #usage-btn, #settings-btn, #ledgers-btn, #users-btn, #dashboard-btn {
+    flex-shrink: 0;
+  }
+  #docs-btn {
+    margin-left: auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 12px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  #docs-btn:hover {
+    background: var(--bubble-bot);
+  }
+  #report-btn {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 12px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  #report-btn:hover {
+    background: var(--bubble-bot);
+  }
+  #report-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  #usage-btn {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 12px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  #usage-btn:hover, #settings-btn:hover, #ledgers-btn:hover, #users-btn:hover, #dashboard-btn:hover {
+    background: var(--bubble-bot);
+  }
+  #dashboard-btn {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 12px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  /* ---------- 사용량 모달 ---------- */
+  #usage-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 50;
+    align-items: center;
+    justify-content: center;
+  }
+  #usage-overlay.open {
+    display: flex;
+  }
+  #usage-modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    width: 90%;
+    max-width: 440px;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #usage-modal-header {
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  #usage-modal-header h2 {
+    font-size: 14px;
+    margin: 0;
+  }
+  #usage-close {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 16px;
+    cursor: pointer;
+  }
+  #usage-summary-cards {
+    display: flex;
+    gap: 10px;
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .usage-card {
+    flex: 1;
+    background: var(--bubble-bot);
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .usage-card-label {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+  }
+  .usage-card-value {
+    font-size: 18px;
+    font-weight: 700;
+  }
+  #usage-daily-list {
+    padding: 8px 18px 18px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    flex: 1;
+  }
+  .usage-day-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    font-size: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .usage-day-date {
+    color: var(--text-dim);
+  }
+  .usage-day-cost {
+    font-weight: 600;
+  }
+  .usage-day-tokens {
+    color: var(--text-dim);
+    font-size: 11px;
+  }
+
+  /* ---------- 관리자 설정 모달 ---------- */
+  /* ---------- 이력관리대장 모달 ---------- */
+  #ledgers-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 50;
+    align-items: center;
+    justify-content: center;
+  }
+  #ledgers-overlay.open {
+    display: flex;
+  }
+  #ledgers-modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    width: 90%;
+    max-width: 440px;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #ledgers-modal-header {
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  #ledgers-modal-header h2 {
+    font-size: 14px;
+    margin: 0;
+  }
+  #ledgers-close {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 16px;
+    cursor: pointer;
+  }
+  #ledgers-hint {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    padding: 12px 18px;
+    line-height: 1.5;
+    border-bottom: 1px solid var(--border);
+  }
+  #ledgers-list {
+    padding: 10px 14px 16px;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  #dashboard-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    z-index: 50;
+    align-items: center;
+    justify-content: center;
+  }
+  #dashboard-overlay.open {
+    display: flex;
+  }
+  #dashboard-modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    width: 97%;
+    max-width: 1360px;
+    max-height: 95vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #dashboard-modal-header {
+    padding: 18px 26px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  #dashboard-modal-header h2 {
+    font-size: 18px;
+    margin: 0;
+  }
+  #dashboard-header-right {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  #dashboard-clock-box {
+    text-align: right;
+    line-height: 1.3;
+  }
+  #dashboard-clock {
+    font-size: 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  #dashboard-updated {
+    font-size: 10.5px;
+    color: var(--text-dim);
+  }
+  #dashboard-refresh {
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-dim);
+    font-size: 14px;
+    width: 30px;
+    height: 30px;
+    cursor: pointer;
+    transition: transform 0.4s ease, color 0.2s ease;
+  }
+  #dashboard-refresh:hover {
+    color: var(--text);
+  }
+  #dashboard-refresh.spinning {
+    transform: rotate(360deg);
+  }
+  #dashboard-close {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 19px;
+    cursor: pointer;
+  }
+  #dashboard-body {
+    padding: 20px 26px 28px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: linear-gradient(180deg, rgba(59,110,246,0.04), transparent 120px);
+  }
+  #dash-notice-panel {
+    margin-bottom: 18px;
+  }
+  #dash-notice-panel .dash-panel-title {
+    justify-content: flex-start;
+    gap: 9px;
+  }
+  #notice-add-btn {
+    margin-left: auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+  #notice-add-btn:hover {
+    background: var(--bubble-bot);
+  }
+  #notice-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  #notice-title-input, #notice-content-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12.5px;
+    font-family: inherit;
+    resize: vertical;
+  }
+  #notice-form-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  #notice-importance-input, #notice-event-date-input {
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12px;
+  }
+  #notice-pinned-label {
+    font-size: 12px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+  }
+  #notice-save-btn, #notice-cancel-btn {
+    margin-left: auto;
+    padding: 6px 13px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--border);
+  }
+  #notice-save-btn {
+    background: #3b6ef6;
+    color: #fff;
+    border-color: #3b6ef6;
+    margin-left: 0;
+  }
+  #notice-cancel-btn {
+    background: var(--bg);
+    color: var(--text-dim);
+  }
+  #notice-form-status {
+    font-size: 11.5px;
+    color: #e5484d;
+  }
+  #notice-list {
+    max-height: 220px;
+  }
+  .notice-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--notice-accent, var(--border));
+    border-radius: 9px;
+    font-size: 12.5px;
+  }
+  .notice-badge {
+    flex-shrink: 0;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    color: #fff;
+    margin-top: 1px;
+  }
+  .notice-badge-긴급 { background: linear-gradient(135deg, #e5484d, #c93b40); }
+  .notice-badge-중요 { background: linear-gradient(135deg, #f2a93b, #e0932a); }
+  .notice-badge-일반 { background: linear-gradient(135deg, #6c8ef5, #3b6ef6); }
+  .notice-main {
+    flex: 1;
+    min-width: 0;
+  }
+  .notice-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+  }
+  .notice-pin-icon {
+    font-size: 11px;
+  }
+  .notice-content {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    margin-top: 2px;
+    white-space: pre-wrap;
+  }
+  .notice-meta {
+    font-size: 10.5px;
+    color: var(--text-dim);
+    margin-top: 4px;
+  }
+  .notice-event-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 7px;
+    background: var(--bg);
+    border-radius: 5px;
+    font-weight: 600;
+  }
+  .notice-delete {
+    flex-shrink: 0;
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 13px;
+    padding: 2px 4px;
+  }
+  .notice-delete:hover {
+    color: #e5484d;
+  }
+  #dashboard-stat-cards {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .dash-card {
+    position: relative;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 17px 18px 15px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.06), 0 4px 10px rgba(0,0,0,0.04);
+    overflow: hidden;
+  }
+  .dash-card::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #3b6ef6, #6c8ef5);
+  }
+  .dash-card-accent-progress::before {
+    background: linear-gradient(90deg, #f2a93b, #f7c374);
+  }
+  .dash-card-accent-done::before {
+    background: linear-gradient(90deg, #2fae64, #57cf8a);
+  }
+  .dash-card-accent-urgent::before {
+    background: linear-gradient(90deg, #e5484d, #ef7377);
+  }
+  .dash-card-accent-urgent.dash-card-urgent-active {
+    border-color: #e5484d;
+    box-shadow: 0 0 0 3px rgba(229,72,77,0.12), 0 4px 12px rgba(229,72,77,0.15);
+    animation: dashUrgentPulse 2s ease-in-out infinite;
+  }
+  .dash-card-accent-urgent.dash-card-urgent-active .dash-card-value {
+    color: #e5484d;
+  }
+  @keyframes dashUrgentPulse {
+    0%, 100% { box-shadow: 0 0 0 3px rgba(229,72,77,0.12), 0 4px 12px rgba(229,72,77,0.15); }
+    50% { box-shadow: 0 0 0 6px rgba(229,72,77,0.06), 0 4px 12px rgba(229,72,77,0.15); }
+  }
+  .dash-card-label {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: 600;
+  }
+  .dash-card-value {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+  #dashboard-grid {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  #dash-col-main, #dash-col-side {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+  .dash-panel {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 17px 19px 19px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05), 0 6px 16px rgba(0,0,0,0.045);
+  }
+  .dash-panel-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 13px;
+  }
+  .dash-panel-title-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 25px;
+    height: 25px;
+    border-radius: 7px;
+    font-size: 13px;
+    flex-shrink: 0;
+    background: linear-gradient(135deg, #3b6ef6, #2b3a8f);
+    color: #fff;
+  }
+  .dash-panel-title-sm {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .dash-chart-box-sm {
+    position: relative;
+    width: 100%;
+    height: 150px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .dash-chart-box-sm.dash-chart-donut {
+    height: 170px;
+  }
+  .dash-chart-box-sm canvas {
+    max-width: 100%;
+  }
+  .dash-bar-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .dash-bar-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .dash-bar-row-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+  }
+  .dash-bar-row-label {
+    font-weight: 600;
+  }
+  .dash-bar-row-value {
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .dash-bar-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .dash-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.5s ease;
+  }
+  .dash-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 340px;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  .dash-list-empty {
+    font-size: 13px;
+    color: var(--text-dim);
+    padding: 8px 2px;
+  }
+  .dash-wp-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 10px 13px 10px 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--wp-accent, var(--border));
+    border-radius: 9px;
+    font-size: 13.5px;
+    transition: transform 0.12s ease;
+  }
+  .dash-wp-row:hover {
+    transform: translateX(1px);
+  }
+  .dash-wp-row-urgent {
+    background: rgba(229,72,77,0.07);
+  }
+  .dash-wp-dept {
+    flex-shrink: 0;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-dim);
+    background: var(--bg);
+    border-radius: 6px;
+    padding: 3px 8px;
+    width: 68px;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dash-wp-main {
+    flex: 1;
+    min-width: 0;
+    cursor: pointer;
+  }
+  .dash-wp-task {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dash-wp-history-hint {
+    font-size: 10px;
+    opacity: 0.55;
+  }
+  .dash-wp-meta {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+  .dash-wp-item {
+    display: flex;
+    flex-direction: column;
+  }
+  .dash-wp-history {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 4px 4px 2px 16px;
+    padding: 8px 10px;
+    background: var(--bg);
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+  }
+  .dash-wp-history-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+  }
+  .dash-wp-history-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .dash-wp-history-date {
+    color: var(--text-dim);
+    flex-shrink: 0;
+    width: 66px;
+  }
+  .dash-wp-history-status {
+    font-weight: 700;
+    flex-shrink: 0;
+    width: 50px;
+  }
+  .dash-wp-history-detail {
+    color: var(--text-dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+  .dash-status-pill {
+    flex-shrink: 0;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 4px 11px;
+    border-radius: 999px;
+    color: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+  }
+  .dash-status-select {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 22px 4px 11px;
+    border-radius: 999px;
+    color: #fff;
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='white' d='M2.5 4.5L6 8l3.5-3.5' stroke='white' stroke-width='1.4' fill='none'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+    background-size: 10px;
+    transition: opacity 0.15s ease;
+  }
+  .dash-status-select:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .dash-status-select option {
+    color: #1a1d23;
+    background: #fff;
+    font-weight: 600;
+  }
+  .dash-wp-dismiss-btn {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-dim);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .dash-wp-dismiss-btn:hover {
+    background: rgba(229,72,77,0.12);
+    color: #e5484d;
+    border-color: rgba(229,72,77,0.35);
+  }
+  .dash-wp-dismiss-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .dash-status-지원요청 { background-color: #e5484d; }
+  .dash-status-진행중 { background-color: #f2a93b; }
+  .dash-status-완료 { background-color: #2fae64; }
+  .dash-status-보류 { background-color: #9aa3b2; }
+  .dash-status-pill.dash-status-지원요청 { background: linear-gradient(135deg, #e5484d, #c93b40); }
+  .dash-status-pill.dash-status-진행중 { background: linear-gradient(135deg, #f2a93b, #e0932a); }
+  .dash-status-pill.dash-status-완료 { background: linear-gradient(135deg, #2fae64, #23935a); }
+  .dash-status-pill.dash-status-보류 { background: linear-gradient(135deg, #9aa3b2, #7d8797); }
+
+  .dash-4m-row {
+    padding: 10px 13px 10px 13px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid #9b6bd6;
+    border-radius: 9px;
+    font-size: 13.5px;
+  }
+  .dash-4m-row .dash-4m-title {
+    font-weight: 600;
+  }
+  .dash-4m-row .dash-4m-meta {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 760px) {
+    #dashboard-stat-cards {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    #dashboard-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .ledger-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ledger-card:last-child {
+    border-bottom: none;
+  }
+  .ledger-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+  }
+  .ledger-card-name {
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .ledger-card-count {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+  .ledger-card-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .ledger-download-btn, .ledger-import-btn {
+    background: var(--bubble-bot);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 11.5px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .ledger-download-btn:hover, .ledger-import-btn:hover {
+    background: var(--border);
+  }
+  .ledger-delete-all-btn {
+    background: rgba(229,72,77,0.08);
+    border: 1px solid rgba(229,72,77,0.35);
+    color: #e5484d;
+    font-size: 11.5px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .ledger-delete-all-btn:hover {
+    background: rgba(229,72,77,0.18);
+  }
+  .ledger-delete-all-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .ledger-rows-wrap {
+    display: none;
+    max-height: 240px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+  }
+  .ledger-rows-wrap.open {
+    display: block;
+  }
+  .ledger-row-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11.5px;
+  }
+  .ledger-row-item:last-child {
+    border-bottom: none;
+  }
+  .ledger-row-summary {
+    color: var(--text);
+    line-height: 1.5;
+  }
+  .ledger-row-num {
+    color: var(--text-dim);
+    font-weight: 600;
+    margin-right: 4px;
+  }
+  .ledger-row-delete {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 12px;
+    flex-shrink: 0;
+    padding: 2px 4px;
+  }
+  .ledger-row-delete:hover {
+    color: #dc2626;
+  }
+  .ledger-rows-empty {
+    padding: 14px;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 11.5px;
+  }
+
+  /* ---------- 채팅 안 이력 기록 제안 카드 ---------- */
+  .ledger-suggest-card {
+    max-width: 85%;
+    align-self: flex-start;
+    background: var(--panel);
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 12.5px;
+  }
+  .ledger-suggest-title {
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .ledger-suggest-fields {
+    color: var(--text-dim);
+    line-height: 1.6;
+    margin-bottom: 10px;
+    white-space: pre-line;
+  }
+  .ledger-suggest-buttons {
+    display: flex;
+    gap: 8px;
+  }
+  .ledger-suggest-buttons button {
+    flex: 1;
+    padding: 8px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+  }
+  .ledger-suggest-record {
+    background: var(--accent);
+    color: white;
+  }
+  .ledger-suggest-dismiss {
+    background: var(--bubble-bot);
+    color: var(--text);
+  }
+
+  /* ---------- 사용자 관리 모달 ---------- */
+  #users-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 50;
+    align-items: center;
+    justify-content: center;
+  }
+  #users-overlay.open {
+    display: flex;
+  }
+  #users-modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    width: 90%;
+    max-width: 420px;
+    max-height: 86vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #users-modal-header {
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  #users-modal-header h2 {
+    font-size: 14px;
+    margin: 0;
+  }
+  #users-close {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 16px;
+    cursor: pointer;
+  }
+  #users-body {
+    padding: 16px 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  #users-me-box {
+    background: var(--bubble-bot);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+  #users-me-label {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 2px;
+  }
+  #users-me-info {
+    font-size: 14px;
+    font-weight: 700;
+  }
+  #users-body input[type="text"],
+  #users-body input[type="password"],
+  #users-body select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 9px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+    margin-bottom: 8px;
+  }
+  #users-body input:focus, #users-body select:focus {
+    border-color: var(--accent);
+  }
+  .users-secondary-btn {
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    width: 100%;
+  }
+  .users-inline-status {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    margin-top: 6px;
+    min-height: 14px;
+  }
+  #users-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .user-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .user-row-name {
+    font-size: 12.5px;
+  }
+  .user-row-role {
+    font-size: 10.5px;
+    color: var(--text-dim);
+    margin-left: 6px;
+  }
+  .user-row-dept {
+    font-size: 10.5px;
+    color: var(--accent, #3b6ef6);
+    margin-left: 6px;
+  }
+  .user-row-edit-dept {
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 10.5px;
+    padding: 3px 7px;
+    flex-shrink: 0;
+  }
+  .user-row-edit-dept:hover {
+    color: var(--text);
+    border-color: var(--text-dim);
+  }
+  .user-row-delete {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .user-row-delete:hover {
+    color: #dc2626;
+  }
+
+  #settings-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 50;
+    align-items: center;
+    justify-content: center;
+  }
+  #settings-overlay.open {
+    display: flex;
+  }
+  #settings-modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    width: 90%;
+    max-width: 460px;
+    max-height: 86vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #settings-modal-header {
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  #settings-modal-header h2 {
+    font-size: 14px;
+    margin: 0;
+  }
+  #settings-close {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 16px;
+    cursor: pointer;
+  }
+  #settings-body {
+    padding: 16px 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .settings-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    margin: 12px 0 6px;
+  }
+  .settings-label:first-child {
+    margin-top: 0;
+  }
+  #settings-body input[type="text"],
+  #settings-body input[type="password"],
+  #settings-body input[type="number"],
+  #settings-body textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 9px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+  }
+  #settings-body input:focus,
+  #settings-body textarea:focus {
+    border-color: var(--accent);
+  }
+  #settings-body textarea {
+    resize: vertical;
+    line-height: 1.5;
+  }
+  .settings-divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 18px 0 4px;
+  }
+  #settings-status {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 12px;
+    min-height: 16px;
+  }
+  #settings-save {
+    margin-top: 10px;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #settings-save:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  #logout-link {
+    display: block;
+    text-align: center;
+    margin-top: 14px;
+    font-size: 12px;
+    color: #dc2626;
+    text-decoration: none;
+  }
+  #logout-link:hover {
+    text-decoration: underline;
+  }
+
+  /* ---------- 토스트 알림 ---------- */
+  #toast-container {
+    position: fixed;
+    top: calc(16px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 90;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+    padding: 0 16px;
+    pointer-events: none;
+  }
+  .toast {
+    pointer-events: auto;
+    max-width: 380px;
+    width: 100%;
+    background: #1a1d23;
+    color: #ffffff;
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 12px 16px;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+    border-left: 4px solid var(--accent);
+    opacity: 0;
+    transform: translateY(-10px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    cursor: pointer;
+    white-space: pre-line;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .toast.toast-error {
+    border-left-color: #e14848;
+  }
+  .toast.toast-success {
+    border-left-color: #2fb787;
+  }
+
+  /* ---------- 확인 모달 ---------- */
+  #confirm-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 91;
+    align-items: center;
+    justify-content: center;
+  }
+  #confirm-overlay.open {
+    display: flex;
+  }
+  #confirm-modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    width: 90%;
+    max-width: 320px;
+    padding: 22px 20px 18px;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+  }
+  #confirm-message {
+    font-size: 14px;
+    color: var(--text);
+    line-height: 1.5;
+    margin-bottom: 18px;
+    white-space: pre-line;
+  }
+  #confirm-buttons {
+    display: flex;
+    gap: 8px;
+  }
+  #confirm-buttons button {
+    flex: 1;
+    padding: 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+  }
+  #confirm-cancel {
+    background: var(--bubble-bot);
+    color: var(--text);
+  }
+  #confirm-ok {
+    background: #dc2626;
+    color: white;
+  }
+
+  /* ---------- 로딩 스켈레톤 ---------- */
+  @keyframes skeleton-shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+  .skeleton-bar {
+    height: 13px;
+    border-radius: 6px;
+    background: linear-gradient(90deg, var(--border) 25%, var(--panel) 50%, var(--border) 75%);
+    background-size: 300% 100%;
+    animation: skeleton-shimmer 1.3s ease-in-out infinite;
+  }
+  .skeleton-row {
+    padding: 10px 10px;
+  }
+  .skeleton-row-flex {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .skeleton-row-flex:last-child {
+    border-bottom: none;
+  }
+
+  /* ---------- 문서 관리 모달 ---------- */
+  #docs-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 50;
+    align-items: center;
+    justify-content: center;
+  }
+  #docs-overlay.open {
+    display: flex;
+  }
+  #docs-modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    width: 90%;
+    max-width: 480px;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #docs-modal-header {
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  #docs-modal-header h2 {
+    font-size: 14px;
+    margin: 0;
+  }
+  #docs-close {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 16px;
+    cursor: pointer;
+  }
+  #docs-upload-area {
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  #doc-folder-input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 9px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+    margin-bottom: 10px;
+  }
+  #doc-folder-input:focus {
+    border-color: var(--accent);
+  }
+  #docs-upload-area label.upload-box {
+    display: block;
+    border: 1.5px dashed var(--border);
+    border-radius: 10px;
+    padding: 18px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  #docs-upload-area label.upload-box:hover {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  #docs-upload-hint {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 8px;
+    text-align: center;
+  }
+  #docs-search-row {
+    padding: 8px 12px 0;
+  }
+  #docs-search-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12.5px;
+  }
+  #docs-file-list {
+    padding: 10px 12px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    flex: 1;
+  }
+  .doc-folder-group {
+    margin-bottom: 4px;
+  }
+  .doc-folder-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+    padding: 9px 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .doc-folder-title:hover {
+    background: var(--bubble-bot);
+  }
+  .doc-folder-arrow {
+    font-size: 9px;
+    color: var(--text-dim);
+    transition: transform 0.15s ease;
+    display: inline-block;
+    width: 10px;
+  }
+  .doc-folder-group.open .doc-folder-arrow {
+    transform: rotate(90deg);
+  }
+  .doc-folder-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .doc-folder-rename {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 10.5px;
+    opacity: 0.5;
+    padding: 2px 3px;
+    flex-shrink: 0;
+  }
+  .doc-folder-rename:hover {
+    opacity: 1;
+  }
+  .doc-folder-count {
+    margin-left: auto;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-dim);
+    background: var(--bg);
+    border-radius: 999px;
+    padding: 2px 8px;
+  }
+  .doc-folder-items {
+    display: none;
+    padding-left: 6px;
+  }
+  .doc-folder-group.open .doc-folder-items {
+    display: block;
+  }
+  .doc-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 8px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .doc-item:hover {
+    background: var(--bubble-bot);
+  }
+  .doc-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .doc-delete {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 13px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .doc-delete:hover {
+    color: #dc2626;
+    background: rgba(0,0,0,0.05);
+  }
+  #docs-empty-msg {
+    color: var(--text-dim);
+    font-size: 12px;
+    padding: 12px 8px;
+  }
+  #docs-status {
+    padding: 10px 18px;
+    font-size: 12px;
+    color: var(--text-dim);
+    border-top: 1px solid var(--border);
+  }
+  #chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 720px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .msg {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 85%;
+  }
+  .msg.user { align-self: flex-end; align-items: flex-end; }
+  .msg.bot { align-self: flex-start; align-items: flex-start; }
+  .bubble {
+    padding: 10px 14px;
+    border-radius: 14px;
+    line-height: 1.5;
+    font-size: 14px;
+    word-break: break-word;
+  }
+  .bubble .plain-text {
+    white-space: pre-wrap;
+  }
+  .bubble-image {
+    max-width: 240px;
+    max-height: 240px;
+    border-radius: 10px;
+    display: block;
+    margin-bottom: 6px;
+    cursor: pointer;
+  }
+  .msg.user .bubble {
+    background: var(--bubble-user);
+    color: white;
+    border-bottom-right-radius: 4px;
+  }
+  .msg.bot .bubble {
+    background: var(--bubble-bot);
+    border: 1px solid var(--border);
+    border-bottom-left-radius: 4px;
+  }
+  .msg.bot .bubble.error {
+    background: #fef2f2;
+    border-color: #f5b5b0;
+    color: #c0392b;
+  }
+
+  /* ---------- AI 답변 마크다운 렌더링 스타일 ---------- */
+  .markdown-content > *:first-child { margin-top: 0; }
+  .markdown-content > *:last-child { margin-bottom: 0; }
+  .markdown-content p {
+    margin: 0 0 10px;
+  }
+  .markdown-content strong { font-weight: 700; }
+  .markdown-content em { font-style: italic; }
+  .markdown-content ul, .markdown-content ol {
+    margin: 0 0 10px;
+    padding-left: 20px;
+  }
+  .markdown-content li {
+    margin-bottom: 4px;
+  }
+  .markdown-content h1, .markdown-content h2, .markdown-content h3 {
+    margin: 14px 0 8px;
+    line-height: 1.3;
+    font-weight: 700;
+  }
+  .markdown-content h1 { font-size: 17px; }
+  .markdown-content h2 { font-size: 16px; }
+  .markdown-content h3 { font-size: 15px; }
+  .markdown-content > h1:first-child,
+  .markdown-content > h2:first-child,
+  .markdown-content > h3:first-child { margin-top: 0; }
+  .markdown-content code {
+    background: rgba(0,0,0,0.06);
+    padding: 2px 5px;
+    border-radius: 4px;
+    font-size: 12.5px;
+    font-family: ui-monospace, SFMono-Regular, "SF Mono", Consolas, monospace;
+  }
+  .markdown-content pre {
+    background: rgba(0,0,0,0.06);
+    padding: 10px 12px;
+    border-radius: 8px;
+    overflow-x: auto;
+    margin: 0 0 10px;
+  }
+  .markdown-content pre code {
+    background: none;
+    padding: 0;
+  }
+  .markdown-content blockquote {
+    margin: 0 0 10px;
+    padding: 4px 12px;
+    border-left: 3px solid var(--accent);
+    color: var(--text-dim);
+  }
+  .markdown-content a {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .markdown-content hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 12px 0;
+  }
+  .markdown-content table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0 0 10px;
+    font-size: 13px;
+  }
+  .markdown-content th, .markdown-content td {
+    border: 1px solid var(--border);
+    padding: 6px 8px;
+    text-align: left;
+  }
+  .markdown-content th {
+    background: rgba(0,0,0,0.04);
+    font-weight: 700;
+  }
+  /* 사용자(파란) 말풍선 안에서는 마크다운을 쓰지 않지만, 혹시 대비해 링크색만 대비되게 */
+  .msg.user .markdown-content a {
+    color: white;
+    text-decoration: underline;
+  }
+  .sources {
+    font-size: 11px;
+    color: var(--text-dim);
+    padding: 0 4px;
+  }
+  #empty {
+    margin: auto;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 14px;
+  }
+  form#composer {
+    background: #14161c;
+    border-top: 1px solid #2a2f3d;
+    padding: 14px 20px calc(20px + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  #image-preview-wrap {
+    max-width: 720px;
+    width: 100%;
+  }
+  #image-preview-box {
+    position: relative;
+    display: inline-block;
+  }
+  #image-preview {
+    max-height: 90px;
+    max-width: 140px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    display: block;
+  }
+  #image-remove {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #c0392b;
+    color: white;
+    border: none;
+    font-size: 11px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+  .composer-inner {
+    max-width: 720px;
+    width: 100%;
+    display: flex;
+    gap: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 6px;
+  }
+  #attach-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-dim);
+    font-size: 18px;
+    padding: 0 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  #attach-btn:hover {
+    color: var(--text);
+  }
+  #input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-size: 14px;
+    padding: 10px 12px;
+    resize: none;
+    font-family: inherit;
+    max-height: 120px;
+  }
+  #send {
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 0 18px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #send:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .typing {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px 0;
+  }
+  .typing span {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--text-dim);
+    animation: bounce 1.2s infinite ease-in-out;
+  }
+  .typing span:nth-child(2) { animation-delay: 0.15s; }
+  .typing span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes bounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+    30% { transform: translateY(-4px); opacity: 1; }
+  }
+
+  /* ---------- 모바일 반응형 (768px 이하) ---------- */
+  @media (max-width: 768px) {
+    #menu-toggle {
+      display: block;
+    }
+    #sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 80vw;
+      max-width: 280px;
+      z-index: 40;
+      transform: translateX(-100%);
+      transition: transform 0.25s ease;
+      box-shadow: 4px 0 20px rgba(0,0,0,0.4);
+    }
+    #sidebar.open {
+      transform: translateX(0);
+    }
+    #sidebar-backdrop.open {
+      display: block;
+    }
+    header {
+      padding: 12px 14px;
+      gap: 8px;
+    }
+    header .header-sub {
+      display: none;
+    }
+    .btn-label {
+      display: none;
+    }
+    #docs-btn, #report-btn, #usage-btn, #settings-btn, #ledgers-btn, #users-btn, #dashboard-btn {
+      padding: 7px 9px;
+      font-size: 13px;
+    }
+    #chat {
+      padding: 14px;
+    }
+    .msg {
+      max-width: 92%;
+    }
+    form#composer {
+      padding: 10px 12px 14px;
+    }
+    /* iOS Safari에서 입력창 포커스 시 자동 확대되는 것 방지 (16px 미만이면 확대됨) */
+    #input {
+      font-size: 16px;
+    }
+    #docs-modal, #usage-modal {
+      max-width: 94vw;
+    }
+  }
+</style>
+</head>
+<body>
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <button id="new-chat">+ 새 대화</button>
+      <input type="text" id="search-input" placeholder="🔍 대화 검색...">
+    </div>
+    <div id="session-list">
+      <div id="sidebar-empty">대화 기록이 없습니다</div>
+    </div>
+  </div>
+
+  <div id="sidebar-backdrop"></div>
+
+  <div id="main">
+    <header>
+      <button id="menu-toggle" title="메뉴">☰</button>
+      <div class="dot"></div>
+      <h1 id="company-name">AX Chatbot</h1>
+      <span class="header-sub">&mdash; powered by Claude</span>
+      <button id="docs-btn" title="문서 관리">📎 <span class="btn-label">문서 관리</span></button>
+      <button id="report-btn" title="부적합 보고서 생성">📄 <span class="btn-label">보고서 생성</span></button>
+      <button id="ledgers-btn" title="이력관리대장">📋 <span class="btn-label">이력대장</span></button>
+      <button id="dashboard-btn" title="대시보드">📊 <span class="btn-label">대시보드</span></button>
+      <button id="usage-btn" title="사용량 확인">💰 <span class="btn-label">사용량</span></button>
+      <button id="settings-btn" title="관리자 설정">⚙️ <span class="btn-label">설정</span></button>
+      <button id="users-btn" title="사용자 관리">👥 <span class="btn-label">사용자</span></button>
+    </header>
+
+    <div id="chat">
+      <div id="empty">메시지를 입력해서 대화를 시작하세요</div>
+    </div>
+
+    <form id="composer">
+      <div id="image-preview-wrap" style="display:none;">
+        <div id="image-preview-box">
+          <img id="image-preview" src="" alt="첨부 이미지">
+          <button type="button" id="image-remove">✕</button>
+        </div>
+      </div>
+      <div class="composer-inner">
+        <button type="button" id="attach-btn" title="사진 첨부">📷</button>
+        <input type="file" id="image-input" accept="image/*" style="display:none">
+        <textarea id="input" rows="1" placeholder="메시지를 입력하세요..." autofocus></textarea>
+        <button id="send" type="submit">전송</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="docs-overlay">
+    <div id="docs-modal">
+      <div id="docs-modal-header">
+        <h2>📎 사내 문서 관리</h2>
+        <button id="docs-close">✕</button>
+      </div>
+      <div id="docs-upload-area">
+        <label class="settings-label" for="doc-folder-input" style="margin-top:0;">폴더 (선택, 비워두면 기본 위치)</label>
+        <input type="text" id="doc-folder-input" placeholder="예: 품질기준, 성적서양식">
+        <label class="upload-box" for="doc-file-input">
+          클릭해서 파일 선택 (여러 개 가능, 또는 드래그해서 놓기)
+        </label>
+        <input type="file" id="doc-file-input" accept=".pdf,.docx,.txt,.md" multiple style="display:none">
+        <div id="docs-upload-hint">PDF, Word(.docx), 텍스트(.txt), 마크다운(.md) 지원 · 여러 파일 동시 업로드 가능</div>
+      </div>
+      <div id="docs-search-row">
+        <input type="text" id="docs-search-input" placeholder="🔍 파일명으로 검색...">
+      </div>
+      <div id="docs-file-list">
+        <div id="docs-empty-msg">불러오는 중...</div>
+      </div>
+      <div id="docs-status"></div>
+    </div>
+  </div>
+
+  <div id="usage-overlay">
+    <div id="usage-modal">
+      <div id="usage-modal-header">
+        <h2>💰 API 사용량</h2>
+        <button id="usage-close">✕</button>
+      </div>
+      <div id="usage-summary-cards">
+        <div class="usage-card">
+          <div class="usage-card-label">이번 달</div>
+          <div class="usage-card-value" id="usage-month-cost">$0.00</div>
+        </div>
+        <div class="usage-card">
+          <div class="usage-card-label">전체 누적</div>
+          <div class="usage-card-value" id="usage-total-cost">$0.00</div>
+        </div>
+      </div>
+      <div id="usage-daily-list">
+        <div id="docs-empty-msg">불러오는 중...</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="ledgers-overlay">
+    <div id="ledgers-modal">
+      <div id="ledgers-modal-header">
+        <h2>📋 이력관리대장</h2>
+        <button id="ledgers-close">✕</button>
+      </div>
+      <div id="ledgers-hint">
+        대화 중에 입고검사·고객반송·공정불량 관련 내용이 언급되면,
+        아래 대장에 자동으로 기록을 제안해드려요.
+      </div>
+      <div id="ledgers-list"></div>
+    </div>
+  </div>
+
+  <div id="dashboard-overlay">
+    <div id="dashboard-modal">
+      <div id="dashboard-modal-header">
+        <h2>📊 AMOR AI 운영 대시보드</h2>
+        <div id="dashboard-header-right">
+          <div id="dashboard-clock-box">
+            <div id="dashboard-clock"></div>
+            <div id="dashboard-updated">-</div>
+          </div>
+          <button id="dashboard-refresh" title="새로고침">🔄</button>
+          <button id="dashboard-close">✕</button>
+        </div>
+      </div>
+      <div id="dashboard-body">
+        <div class="dash-panel" id="dash-notice-panel">
+          <div class="dash-panel-title">
+            <span class="dash-panel-title-icon">📢</span>공지사항
+            <button id="notice-add-btn" style="display:none;">+ 공지 작성</button>
+          </div>
+          <div id="notice-form" style="display:none;">
+            <input type="text" id="notice-title-input" placeholder="제목">
+            <textarea id="notice-content-input" rows="2" placeholder="내용 (선택)"></textarea>
+            <div id="notice-form-row">
+              <select id="notice-importance-input">
+                <option value="일반">일반</option>
+                <option value="중요">중요</option>
+                <option value="긴급">긴급</option>
+              </select>
+              <input type="date" id="notice-event-date-input" title="관련 일정 날짜 (선택, 지나면 자동으로 사라져요)">
+              <label id="notice-pinned-label"><input type="checkbox" id="notice-pinned-input"> 상단 고정</label>
+              <button id="notice-save-btn">등록</button>
+              <button id="notice-cancel-btn">취소</button>
+            </div>
+            <div id="notice-form-status"></div>
+          </div>
+          <div id="notice-list" class="dash-list"></div>
+        </div>
+
+        <div id="dashboard-stat-cards">
+          <div class="dash-card dash-card-accent-urgent" id="dash-urgent-card">
+            <div class="dash-card-label">🆘 지원요청 중</div>
+            <div class="dash-card-value" id="dash-wp-urgent">-</div>
+          </div>
+          <div class="dash-card dash-card-accent-progress">
+            <div class="dash-card-label">업무 진행중</div>
+            <div class="dash-card-value" id="dash-wp-inprogress">-</div>
+          </div>
+          <div class="dash-card dash-card-accent-done">
+            <div class="dash-card-label">업무 완료</div>
+            <div class="dash-card-value" id="dash-wp-done">-</div>
+          </div>
+          <div class="dash-card">
+            <div class="dash-card-label">전체 이력 기록</div>
+            <div class="dash-card-value" id="dash-total-ledger-rows">-</div>
+          </div>
+          <div class="dash-card">
+            <div class="dash-card-label">이번 달 API 비용</div>
+            <div class="dash-card-value" id="dash-month-cost">-</div>
+          </div>
+        </div>
+
+        <div id="dashboard-grid">
+          <div id="dash-col-main">
+            <div class="dash-panel">
+              <div class="dash-panel-title"><span class="dash-panel-title-icon">🏢</span>부서별 현재 업무 현황</div>
+              <div id="dash-current-work-list" class="dash-list"></div>
+            </div>
+            <div class="dash-panel">
+              <div class="dash-panel-title"><span class="dash-panel-title-icon">🔧</span>4M변경사항 최신 이력</div>
+              <div id="dash-4m-list" class="dash-list"></div>
+            </div>
+          </div>
+          <div id="dash-col-side">
+            <div class="dash-panel">
+              <div class="dash-panel-title dash-panel-title-sm">업무 상태 비율</div>
+              <div class="dash-chart-box-sm dash-chart-donut"><canvas id="wp-status-chart"></canvas></div>
+            </div>
+            <div class="dash-panel">
+              <div class="dash-panel-title dash-panel-title-sm">부서별 업무 현황</div>
+              <div class="dash-chart-box-sm"><canvas id="wp-dept-chart"></canvas></div>
+            </div>
+            <div class="dash-panel">
+              <div class="dash-panel-title dash-panel-title-sm">대장별 기록 건수</div>
+              <div id="dash-ledger-count-list" class="dash-bar-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="settings-overlay">
+    <div id="settings-modal">
+      <div id="settings-modal-header">
+        <h2>⚙️ 관리자 설정</h2>
+        <button id="settings-close">✕</button>
+      </div>
+      <div id="settings-body">
+        <label class="settings-label" for="settings-company">회사명</label>
+        <input type="text" id="settings-company" placeholder="예: AMOR AI">
+
+        <label class="settings-label" for="settings-prompt">시스템 프롬프트</label>
+        <textarea id="settings-prompt" rows="6" placeholder="AI에게 역할과 지침을 알려주는 문장"></textarea>
+
+        <label class="settings-label" for="settings-model">AI 모델</label>
+        <input type="text" id="settings-model" list="settings-model-options" placeholder="예: claude-sonnet-4-6">
+        <datalist id="settings-model-options">
+          <option value="claude-sonnet-4-6">
+          <option value="claude-sonnet-5">
+          <option value="claude-opus-4-8">
+          <option value="claude-haiku-4-5-20251001">
+        </datalist>
+
+        <label class="settings-label" for="settings-max-tokens">최대 답변 길이 (토큰, 128~8000)</label>
+        <input type="number" id="settings-max-tokens" min="128" max="8000" step="1">
+
+        <label class="settings-label" for="settings-budget">월간 예산 한도 (USD, 0=제한 없음)</label>
+        <input type="number" id="settings-budget" min="0" step="0.5" placeholder="예: 20">
+
+        <label class="settings-label" for="settings-slack">슬랙 알림 Webhook URL (비워두면 알림 끔)</label>
+        <input type="text" id="settings-slack" placeholder="https://hooks.slack.com/services/...">
+
+        <div id="settings-status"></div>
+        <button id="settings-save">저장</button>
+        <a href="/logout" id="logout-link">로그아웃</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="users-overlay">
+    <div id="users-modal">
+      <div id="users-modal-header">
+        <h2>👥 사용자 관리</h2>
+        <button id="users-close">✕</button>
+      </div>
+      <div id="users-body">
+        <div id="users-me-box">
+          <div id="users-me-label">내 계정</div>
+          <div id="users-me-info">-</div>
+        </div>
+
+        <label class="settings-label" for="mypw-input">내 비밀번호 변경</label>
+        <input type="password" id="mypw-input" placeholder="새 비밀번호 (4자 이상)" autocomplete="new-password">
+        <button id="mypw-save" class="users-secondary-btn">비밀번호 변경</button>
+        <div id="mypw-status" class="users-inline-status"></div>
+
+        <div id="users-admin-section" style="display:none;">
+          <hr class="settings-divider">
+          <label class="settings-label" style="margin-top:0;">새 사용자 추가 (관리자)</label>
+          <input type="text" id="newuser-username" placeholder="아이디">
+          <input type="password" id="newuser-password" placeholder="비밀번호" autocomplete="new-password">
+          <input type="text" id="newuser-department" placeholder="소속 부서 (예: 생산팀, CNC팀, 품질관리부)">
+          <select id="newuser-role">
+            <option value="user">일반 사용자</option>
+            <option value="admin">관리자</option>
+          </select>
+          <button id="newuser-save" class="users-secondary-btn">사용자 추가</button>
+          <div id="newuser-status" class="users-inline-status"></div>
+
+          <label class="settings-label">전체 사용자 목록</label>
+          <div id="users-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div id="toast-container"></div>
+
+  <!-- 확인(삭제 등) 모달 -->
+  <div id="confirm-overlay">
+    <div id="confirm-modal">
+      <div id="confirm-message"></div>
+      <div id="confirm-buttons">
+        <button id="confirm-cancel">취소</button>
+        <button id="confirm-ok">확인</button>
+      </div>
+    </div>
+  </div>
+
+<!-- AI 답변의 마크다운(굵게, 표, 목록 등)을 실제로 렌더링하기 위한 라이브러리 -->
+<script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/lib/marked.umd.min.js"
+        onerror="this.onerror=null;this.src='https://unpkg.com/marked@9.1.6/lib/marked.umd.min.js';"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js"
+        onerror="this.onerror=null;this.src='https://unpkg.com/dompurify@3.0.6/dist/purify.min.js';"></script>
+<!-- 업무진행현황 대시보드 그래프용 -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"
+        onerror="this.onerror=null;this.src='https://unpkg.com/chart.js@4.4.4/dist/chart.umd.min.js';"></script>
+
+<script>
+  // 세션 만료/미로그인(401) 시 자동으로 로그인 페이지로 이동시키는 전역 fetch 래퍼
+  (function () {
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async function (...args) {
+      const response = await originalFetch(...args);
+      if (response.status === 401) {
+        window.location.href = '/login';
+      }
+      return response;
+    };
+  })();
+
+  // 마크다운 렌더링 옵션: 줄바꿈을 <br>로, 표(GFM) 지원
+  if (typeof marked !== 'undefined') {
+    marked.setOptions({ breaks: true, gfm: true });
+  }
+
+  // ---------- 토스트 알림 & 확인 모달 (브라우저 기본 alert/confirm 대체) ----------
+  function showToast(message, type, duration) {
+    type = type || 'info';
+    duration = duration || 4000;
+    const container = document.getElementById('toast-container');
+    const toast = document.createElement('div');
+    toast.className = 'toast toast-' + type;
+    toast.textContent = message;
+    container.appendChild(toast);
+    requestAnimationFrame(() => toast.classList.add('show'));
+
+    const remove = () => {
+      toast.classList.remove('show');
+      setTimeout(() => toast.remove(), 220);
+    };
+    toast.addEventListener('click', remove);
+    setTimeout(remove, duration);
+  }
+
+  function showConfirm(message, okText) {
+    return new Promise((resolve) => {
+      const overlay = document.getElementById('confirm-overlay');
+      const msgEl = document.getElementById('confirm-message');
+      const okBtn = document.getElementById('confirm-ok');
+      const cancelBtn = document.getElementById('confirm-cancel');
+
+      msgEl.textContent = message;
+      okBtn.textContent = okText || '삭제';
+      overlay.classList.add('open');
+
+      function cleanup(result) {
+        overlay.classList.remove('open');
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        overlay.removeEventListener('click', onBackdrop);
+        resolve(result);
+      }
+      function onOk() { cleanup(true); }
+      function onCancel() { cleanup(false); }
+      function onBackdrop(e) { if (e.target === overlay) cleanup(false); }
+
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+      overlay.addEventListener('click', onBackdrop);
+    });
+  }
+
+  function skeletonList(count) {
+    // 대화 목록/문서 목록처럼 한 줄짜리 항목들의 로딩 표시
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      const w = 55 + Math.floor(Math.random() * 30);
+      html += `<div class="skeleton-row"><div class="skeleton-bar" style="width:${w}%"></div></div>`;
+    }
+    return html;
+  }
+
+  function skeletonRowsFlex(count) {
+    // 사용량 목록처럼 좌우로 값이 나뉘는 항목들의 로딩 표시
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      html += '<div class="skeleton-row-flex">' +
+        '<div class="skeleton-bar" style="width:55%"></div>' +
+        '<div class="skeleton-bar" style="width:18%"></div>' +
+        '</div>';
+    }
+    return html;
+  }
+
+  const chatEl = document.getElementById('chat');
+  const formEl = document.getElementById('composer');
+  const inputEl = document.getElementById('input');
+  const sendEl = document.getElementById('send');
+  const sessionListEl = document.getElementById('session-list');
+  const newChatBtn = document.getElementById('new-chat');
+  const searchInput = document.getElementById('search-input');
+  const sidebarEl = document.getElementById('sidebar');
+  const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+  const menuToggle = document.getElementById('menu-toggle');
+  const attachBtn = document.getElementById('attach-btn');
+  const imageInput = document.getElementById('image-input');
+  const imagePreviewWrap = document.getElementById('image-preview-wrap');
+  const imagePreviewImg = document.getElementById('image-preview');
+  const imageRemoveBtn = document.getElementById('image-remove');
+
+  let history = [];
+  let currentSessionId = null;
+  let pendingImage = null; // { base64, mediaType, previewUrl }
+
+  // 서버 상태에서 회사명 가져오기
+  fetch('/health').then(r => r.json()).then(data => {
+    if (data.company) {
+      document.getElementById('company-name').textContent = data.company + ' Chatbot';
+    }
+  }).catch(() => {});
+
+  function clearChatArea() {
+    chatEl.innerHTML = '<div id="empty">메시지를 입력해서 대화를 시작하세요</div>';
+  }
+
+  function addMessage(role, text, sources, isError, imageUrl) {
+    const emptyEl = document.getElementById('empty');
+    if (emptyEl) emptyEl.remove();
+    const msg = document.createElement('div');
+    msg.className = 'msg ' + (role === 'user' ? 'user' : 'bot');
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble' + (isError ? ' error' : '');
+
+    if (imageUrl) {
+      const img = document.createElement('img');
+      img.className = 'bubble-image';
+      img.src = imageUrl;
+      img.alt = '첨부 이미지';
+      img.addEventListener('click', () => window.open(imageUrl, '_blank'));
+      bubble.appendChild(img);
+    }
+    if (text) {
+      if (role === 'user' || isError) {
+        // 사용자가 직접 입력한 텍스트나 오류 메시지는 마크다운 해석 없이 그대로 표시
+        const textNode = document.createElement('span');
+        textNode.className = 'plain-text';
+        textNode.textContent = text;
+        bubble.appendChild(textNode);
+      } else {
+        // AI 답변은 마크다운(굵게, 표, 목록 등)을 실제로 렌더링
+        const rendered = document.createElement('div');
+        rendered.className = 'markdown-content';
+        if (typeof marked !== 'undefined' && typeof DOMPurify !== 'undefined') {
+          const rawHtml = marked.parse(text);
+          rendered.innerHTML = DOMPurify.sanitize(rawHtml, { ADD_ATTR: ['target', 'rel'] });
+          // 외부 링크는 새 탭에서 안전하게 열리도록 처리
+          rendered.querySelectorAll('a').forEach(a => {
+            a.setAttribute('target', '_blank');
+            a.setAttribute('rel', 'noopener noreferrer');
+          });
+        } else {
+          rendered.textContent = text; // 라이브러리 로드 실패 시 대비
+        }
+        bubble.appendChild(rendered);
+      }
+    }
+
+    msg.appendChild(bubble);
+    if (sources && sources.length > 0) {
+      const src = document.createElement('div');
+      src.className = 'sources';
+      src.textContent = '참고 문서: ' + sources.join(', ');
+      msg.appendChild(src);
+    }
+    chatEl.appendChild(msg);
+    chatEl.scrollTop = chatEl.scrollHeight;
+    return bubble;
+  }
+
+  function addTyping() {
+    const msg = document.createElement('div');
+    msg.className = 'msg bot';
+    msg.id = 'typing-indicator';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
+    msg.appendChild(bubble);
+    chatEl.appendChild(msg);
+    chatEl.scrollTop = chatEl.scrollHeight;
+  }
+
+  function removeTyping() {
+    const el = document.getElementById('typing-indicator');
+    if (el) el.remove();
+  }
+
+  // ---------- 모바일 사이드바 토글 ----------
+  function openSidebar() {
+    sidebarEl.classList.add('open');
+    sidebarBackdrop.classList.add('open');
+  }
+  function closeSidebar() {
+    sidebarEl.classList.remove('open');
+    sidebarBackdrop.classList.remove('open');
+  }
+  menuToggle.addEventListener('click', () => {
+    sidebarEl.classList.contains('open') ? closeSidebar() : openSidebar();
+  });
+  sidebarBackdrop.addEventListener('click', closeSidebar);
+
+  // ---------- 사이드바: 대화 목록 ----------
+  async function loadSessionList() {
+    sessionListEl.innerHTML = skeletonList(4);
+    try {
+      const res = await fetch('/sessions');
+      const data = await res.json();
+      renderSessionList(data.sessions || []);
+    } catch (err) {
+      // 무시 - 사이드바 로드 실패해도 채팅 자체는 동작해야 함
+    }
+  }
+
+  function renderSessionList(sessions, isSearchResult) {
+    sessionListEl.innerHTML = '';
+    if (sessions.length === 0) {
+      sessionListEl.innerHTML = '<div id="sidebar-empty">' +
+        (isSearchResult ? '검색 결과가 없습니다' : '대화 기록이 없습니다') + '</div>';
+      return;
+    }
+    sessions.forEach(s => {
+      const item = document.createElement('div');
+      item.className = 'session-item' + (s.id === currentSessionId ? ' active' : '');
+      item.dataset.id = s.id;
+
+      const textWrap = document.createElement('div');
+      textWrap.className = 'session-text';
+
+      const title = document.createElement('div');
+      title.className = 'session-title';
+      title.textContent = s.title || '(제목 없음)';
+      textWrap.appendChild(title);
+
+      // 검색 결과일 때만 매칭된 내용 미리보기 표시
+      if (isSearchResult && s.snippet) {
+        const snippet = document.createElement('div');
+        snippet.className = 'session-snippet';
+        snippet.textContent = s.snippet;
+        textWrap.appendChild(snippet);
+      }
+      item.appendChild(textWrap);
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'session-delete';
+      delBtn.textContent = '✕';
+      delBtn.title = '대화 삭제';
+      delBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (!(await showConfirm('이 대화를 삭제할까요?'))) return;
+        await fetch('/sessions/' + s.id, { method: 'DELETE' });
+        if (s.id === currentSessionId) startNewChat();
+        loadSessionList();
+      });
+      item.appendChild(delBtn);
+
+      item.addEventListener('click', () => loadSession(s.id));
+      sessionListEl.appendChild(item);
+    });
+  }
+
+  // ---------- 대화 검색 ----------
+  let searchDebounceTimer = null;
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchDebounceTimer);
+    const q = searchInput.value.trim();
+    if (!q) {
+      loadSessionList();
+      return;
+    }
+    searchDebounceTimer = setTimeout(() => runSearch(q), 300);
+  });
+
+  async function runSearch(q) {
+    try {
+      const res = await fetch('/sessions/search?q=' + encodeURIComponent(q));
+      const data = await res.json();
+      renderSessionList(data.sessions || [], true);
+    } catch (err) {
+      // 무시
+    }
+  }
+
+  async function loadSession(sessionId) {
+    try {
+      const res = await fetch('/sessions/' + sessionId + '/messages');
+      const data = await res.json();
+      currentSessionId = sessionId;
+      history = [];
+      clearChatArea();
+      (data.messages || []).forEach(m => {
+        const imgUrl = m.image_path ? ('/images/' + m.image_path) : null;
+        addMessage(m.role, m.content, m.sources, false, imgUrl);
+        history.push({ role: m.role, content: m.content });
+      });
+      searchInput.value = '';
+      clearPendingImage();
+      loadSessionList();
+      closeSidebar(); // 모바일에서 대화 선택 시 사이드바 자동으로 닫기
+    } catch (err) {
+      showToast('대화를 불러오지 못했습니다.', 'error');
+    }
+  }
+
+  function startNewChat() {
+    currentSessionId = null;
+    history = [];
+    clearChatArea();
+    searchInput.value = '';
+    clearPendingImage();
+    loadSessionList();
+    inputEl.focus();
+    closeSidebar(); // 모바일에서 새 대화 시작 시 사이드바 자동으로 닫기
+  }
+
+  newChatBtn.addEventListener('click', startNewChat);
+
+  // ---------- 사진 첨부 ----------
+  attachBtn.addEventListener('click', () => imageInput.click());
+
+  imageInput.addEventListener('change', () => {
+    const file = imageInput.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('이미지 파일만 첨부 가능합니다.', 'error');
+      imageInput.value = '';
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showToast('이미지 용량은 10MB 이하만 가능합니다.', 'error');
+      imageInput.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result; // data:image/jpeg;base64,xxxx
+      const base64 = dataUrl.split(',')[1];
+      pendingImage = { base64, mediaType: file.type, previewUrl: dataUrl };
+      imagePreviewImg.src = dataUrl;
+      imagePreviewWrap.style.display = 'block';
+    };
+    reader.readAsDataURL(file);
+  });
+
+  function clearPendingImage() {
+    pendingImage = null;
+    imageInput.value = '';
+    imagePreviewWrap.style.display = 'none';
+    imagePreviewImg.src = '';
+  }
+
+  imageRemoveBtn.addEventListener('click', clearPendingImage);
+
+  function createStreamingBotMessage() {
+    const emptyEl = document.getElementById('empty');
+    if (emptyEl) emptyEl.remove();
+    const msg = document.createElement('div');
+    msg.className = 'msg bot';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    const content = document.createElement('div');
+    content.className = 'markdown-content';
+    bubble.appendChild(content);
+    msg.appendChild(bubble);
+    chatEl.appendChild(msg);
+    chatEl.scrollTop = chatEl.scrollHeight;
+    return { msgEl: msg, contentEl: content };
+  }
+
+  function updateStreamingContent(contentEl, fullText) {
+    if (typeof marked !== 'undefined' && typeof DOMPurify !== 'undefined') {
+      const rawHtml = marked.parse(fullText);
+      contentEl.innerHTML = DOMPurify.sanitize(rawHtml, { ADD_ATTR: ['target', 'rel'] });
+      contentEl.querySelectorAll('a').forEach(a => {
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener noreferrer');
+      });
+    } else {
+      contentEl.textContent = fullText;
+    }
+    chatEl.scrollTop = chatEl.scrollHeight;
+  }
+
+  // ---------- 메시지 전송 (실시간 스트리밍) ----------
+  formEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = inputEl.value.trim();
+    const imageToSend = pendingImage; // 전송 시작 시점의 이미지를 캡처 (초기화 전에)
+    if (!text && !imageToSend) return;
+
+    addMessage('user', text, null, false, imageToSend ? imageToSend.previewUrl : null);
+    history.push({ role: 'user', content: text });
+
+    inputEl.value = '';
+    inputEl.style.height = 'auto';
+    clearPendingImage();
+    sendEl.disabled = true;
+    addTyping();
+
+    // 이번 턴에 이미지가 있으면 요청에만 첨부한다.
+    // history 자체에는 이미지를 남기지 않아서, 다음 턴부터는 같은 이미지가 반복 전송(=반복 과금)되지 않는다.
+    const requestMessages = history.map((m, idx) => {
+      if (idx === history.length - 1 && imageToSend) {
+        return { role: m.role, content: m.content, image_base64: imageToSend.base64, image_media_type: imageToSend.mediaType };
+      }
+      return m;
+    });
+
+    try {
+      const res = await fetch('/chat/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: requestMessages, session_id: currentSessionId })
+      });
+
+      if (!res.ok || !res.body) {
+        removeTyping();
+        let detail = '알 수 없는 오류';
+        try { const errData = await res.json(); detail = errData.detail || detail; } catch (parseErr) {}
+        addMessage('bot', '오류: ' + detail, [], true);
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let streamMsg = null;
+      let fullText = '';
+      let sessionIdFromServer = null;
+      let sourcesFromServer = [];
+      let errorDetail = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split('\n');
+        buffer = lines.pop(); // 마지막 미완성 줄은 다음 루프를 위해 보관
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let evt;
+          try { evt = JSON.parse(line); } catch (parseErr) { continue; }
+
+          if (evt.type === 'meta') {
+            sessionIdFromServer = evt.session_id;
+            sourcesFromServer = evt.sources || [];
+          } else if (evt.type === 'delta') {
+            if (!streamMsg) {
+              removeTyping();
+              streamMsg = createStreamingBotMessage();
+            }
+            fullText += evt.text;
+            updateStreamingContent(streamMsg.contentEl, fullText);
+          } else if (evt.type === 'error') {
+            errorDetail = evt.detail;
+          }
+        }
+      }
+
+      removeTyping(); // delta를 하나도 못 받고 끝났을 경우 대비
+
+      if (errorDetail) {
+        addMessage('bot', '오류: ' + errorDetail, [], true);
+      } else if (streamMsg) {
+        if (sourcesFromServer.length > 0) {
+          const src = document.createElement('div');
+          src.className = 'sources';
+          src.textContent = '참고 문서: ' + sourcesFromServer.join(', ');
+          streamMsg.msgEl.appendChild(src);
+        }
+        history.push({ role: 'assistant', content: fullText });
+      }
+
+      if (sessionIdFromServer) {
+        const isNewSession = currentSessionId === null;
+        currentSessionId = sessionIdFromServer;
+        if (isNewSession) loadSessionList();
+      }
+
+      if (!errorDetail && streamMsg) {
+        suggestLedgerIfRelevant(); // 이력대장에 기록할 만한 내용인지 백그라운드로 확인
+      }
+    } catch (err) {
+      removeTyping();
+      addMessage('bot', '서버에 연결할 수 없습니다: ' + err.message, [], true);
+    } finally {
+      sendEl.disabled = false;
+      inputEl.focus();
+    }
+  });
+
+  // Enter로 전송, Shift+Enter로 줄바꿈
+  inputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      formEl.requestSubmit();
+    }
+  });
+
+  // 입력창 자동 높이 조절
+  inputEl.addEventListener('input', () => {
+    inputEl.style.height = 'auto';
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 120) + 'px';
+  });
+
+  // ---------- 부적합 보고서 생성 ----------
+  const reportBtn = document.getElementById('report-btn');
+
+  reportBtn.addEventListener('click', async () => {
+    if (!currentSessionId) {
+      showToast('먼저 대화를 나눈 뒤에 보고서를 생성해주세요.\n(불량 내용, 원인, 조치 계획 등을 챗봇과 대화로 설명해주시면 됩니다)', 'info', 6000);
+      return;
+    }
+    reportBtn.disabled = true;
+    reportBtn.textContent = '⏳ 생성 중...';
+    try {
+      const res = await fetch('/reports/defect/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: currentSessionId })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast('보고서 생성 실패: ' + (data.detail || '알 수 없는 오류'), 'error');
+        return;
+      }
+      // 채팅창에 다운로드 링크가 있는 메시지 형태로 안내
+      addReportLinkMessage(data.filename);
+    } catch (err) {
+      showToast('보고서 생성 실패: ' + err.message, 'error');
+    } finally {
+      reportBtn.disabled = false;
+      reportBtn.textContent = '📄 보고서 생성';
+    }
+  });
+
+  function addReportLinkMessage(filename) {
+    const emptyEl = document.getElementById('empty');
+    if (emptyEl) emptyEl.remove();
+    const msg = document.createElement('div');
+    msg.className = 'msg bot';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.innerHTML = '📄 부적합 보고서가 생성되었습니다.<br><a href="/reports/download/' +
+      encodeURIComponent(filename) + '" style="color:#7fb0ff;" download>' +
+      filename + ' 다운로드</a>';
+    msg.appendChild(bubble);
+    chatEl.appendChild(msg);
+    chatEl.scrollTop = chatEl.scrollHeight;
+  }
+
+  // ---------- 사용량 모달 ----------
+  const usageBtn = document.getElementById('usage-btn');
+  const usageOverlay = document.getElementById('usage-overlay');
+  const usageClose = document.getElementById('usage-close');
+  const usageDailyList = document.getElementById('usage-daily-list');
+  const usageMonthCost = document.getElementById('usage-month-cost');
+  const usageTotalCost = document.getElementById('usage-total-cost');
+
+  function openUsageModal() {
+    usageOverlay.classList.add('open');
+    loadUsage();
+  }
+  function closeUsageModal() {
+    usageOverlay.classList.remove('open');
+  }
+  usageBtn.addEventListener('click', openUsageModal);
+  usageClose.addEventListener('click', closeUsageModal);
+  usageOverlay.addEventListener('click', (e) => {
+    if (e.target === usageOverlay) closeUsageModal();
+  });
+
+  async function loadUsage() {
+    usageDailyList.innerHTML = skeletonRowsFlex(4);
+    try {
+      const res = await fetch('/usage/summary');
+      const data = await res.json();
+      usageMonthCost.textContent = '$' + data.this_month.cost.toFixed(2);
+      usageTotalCost.textContent = '$' + data.total.cost.toFixed(2);
+      renderDailyUsage(data.daily || []);
+    } catch (err) {
+      usageDailyList.innerHTML = '<div id="docs-empty-msg">사용량을 불러오지 못했습니다.</div>';
+    }
+  }
+
+  function renderDailyUsage(days) {
+    if (days.length === 0) {
+      usageDailyList.innerHTML = '<div id="docs-empty-msg">아직 사용 기록이 없습니다</div>';
+      return;
+    }
+    usageDailyList.innerHTML = '';
+    days.forEach(d => {
+      const row = document.createElement('div');
+      row.className = 'usage-day-row';
+      row.innerHTML =
+        '<div><div class="usage-day-date">' + d.day + '</div>' +
+        '<div class="usage-day-tokens">입력 ' + d.in_tok.toLocaleString() +
+        ' · 출력 ' + d.out_tok.toLocaleString() + ' 토큰 · ' + d.calls + '회 호출</div></div>' +
+        '<div class="usage-day-cost">$' + d.cost.toFixed(4) + '</div>';
+      usageDailyList.appendChild(row);
+    });
+  }
+
+  // ---------- 관리자 설정 모달 ----------
+  // ---------- 이력관리대장 모달 ----------
+  const ledgersBtn = document.getElementById('ledgers-btn');
+  const ledgersOverlay = document.getElementById('ledgers-overlay');
+  const ledgersClose = document.getElementById('ledgers-close');
+  const ledgersList = document.getElementById('ledgers-list');
+
+  const LEDGER_FIELD_LABELS = {
+    incoming: [
+      ['material', '자재명'], ['spec', '규격'], ['supplier', '공급업체'],
+      ['received_qty', '입고수량'], ['inspected_qty', '검사수량'], ['result', '판정'],
+      ['defect_detail', '불량내용'], ['action', '조치사항'], ['inspector', '검사자'],
+    ],
+    customer_return: [
+      ['customer', '고객사명'], ['product', '제품명'], ['return_qty', '반송수량'],
+      ['reason', '반송사유'], ['defect_detail', '불량내용'], ['cause', '원인분석'],
+      ['action', '조치결과'], ['handler', '처리담당자'],
+    ],
+    process_defect: [
+      ['process', '공정명'], ['product', '제품명'], ['defect_qty', '불량수량'],
+      ['defect_type', '불량유형'], ['cause', '발생원인'], ['action', '조치사항'],
+      ['handler', '담당자'],
+    ],
+    "4m_change": [
+      ['item', '품명'], ['spec', '규격'], ['department', '발생부서'], ['manager', '담당자'],
+      ['complete_date', '변경완료일'], ['before_state', '변경전상태'], ['after_state', '변경후상태'],
+      ['reason', '변경사유'], ['management', '관리'],
+    ],
+    work_progress: [
+      ['department', '부서'], ['author', '작성자'], ['task_title', '업무명'],
+      ['task_detail', '진행내용'], ['status', '진행상태'], ['remarks', '비고'],
+    ],
+  };
+
+  function openLedgersModal() {
+    ledgersOverlay.classList.add('open');
+    loadLedgersList();
+  }
+  function closeLedgersModal() {
+    ledgersOverlay.classList.remove('open');
+  }
+  ledgersBtn.addEventListener('click', openLedgersModal);
+  ledgersClose.addEventListener('click', closeLedgersModal);
+  ledgersOverlay.addEventListener('click', (e) => {
+    if (e.target === ledgersOverlay) closeLedgersModal();
+  });
+
+  async function loadLedgersList() {
+    ledgersList.innerHTML = skeletonList(3);
+    try {
+      const res = await fetch('/ledgers');
+      const data = await res.json();
+      ledgersList.innerHTML = '';
+      Object.keys(data).forEach(key => buildLedgerCard(key, data[key]));
+    } catch (err) {
+      ledgersList.innerHTML = '<div id="docs-empty-msg">불러오지 못했습니다.</div>';
+    }
+  }
+
+  function buildLedgerCard(key, info) {
+    const card = document.createElement('div');
+    card.className = 'ledger-card';
+
+    const top = document.createElement('div');
+    top.className = 'ledger-card-top';
+    top.innerHTML =
+      '<div><div class="ledger-card-name">' + info.label + '</div>' +
+      '<div class="ledger-card-count" id="ledger-count-' + key + '">' + info.row_count + '건 기록됨 · 눌러서 보기/삭제</div></div>';
+
+    const actions = document.createElement('div');
+    actions.className = 'ledger-card-actions';
+
+    const downloadBtn = document.createElement('button');
+    downloadBtn.className = 'ledger-download-btn';
+    downloadBtn.textContent = '다운로드';
+    downloadBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.open('/ledgers/' + key + '/download', '_blank');
+    });
+
+    const importBtn = document.createElement('button');
+    importBtn.className = 'ledger-import-btn';
+    importBtn.textContent = '가져오기';
+    const importInput = document.createElement('input');
+    importInput.type = 'file';
+    importInput.accept = '.xlsx';
+    importInput.style.display = 'none';
+    importBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      importInput.click();
+    });
+    importInput.addEventListener('click', (e) => e.stopPropagation());
+    importInput.addEventListener('change', async () => {
+      if (importInput.files.length === 0) return;
+      const file = importInput.files[0];
+      const formData = new FormData();
+      formData.append('file', file);
+      showToast(file.name + ' 가져오는 중...', 'info', 3000);
+      try {
+        const res = await fetch('/ledgers/' + key + '/import', { method: 'POST', body: formData });
+        const result = await res.json();
+        if (!res.ok) {
+          showToast('가져오기 실패: ' + (result.detail || '알 수 없는 오류'), 'error');
+          return;
+        }
+        let msg = result.imported_count + '건 가져왔습니다. (총 ' + result.total_rows + '건)';
+        if (result.unmatched_headers && result.unmatched_headers.length > 0) {
+          msg += '\n매칭 안 된 열: ' + result.unmatched_headers.join(', ');
+        }
+        showToast(msg, 'success', 6000);
+        rowsWrap.classList.remove('open');
+        loadLedgersList();
+      } catch (err) {
+        showToast('가져오기 실패: ' + err.message, 'error');
+      } finally {
+        importInput.value = '';
+      }
+    });
+
+    actions.appendChild(downloadBtn);
+    actions.appendChild(importBtn);
+    actions.appendChild(importInput);
+
+    const deleteAllBtn = document.createElement('button');
+    deleteAllBtn.className = 'ledger-delete-all-btn';
+    deleteAllBtn.textContent = '전체삭제';
+    deleteAllBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const countText = document.getElementById('ledger-count-' + key).textContent;
+      const step1 = await showConfirm(
+        '"' + info.label + '"의 모든 기록(' + countText.split(' ')[0] + ')을 전부 삭제할까요?\n' +
+        '엑셀 다운로드에도 남지 않고, 되돌릴 수 없어요.',
+        '전체삭제'
+      );
+      if (!step1) return;
+      const step2 = await showConfirm(
+        '정말로 진행할까요? 마지막 확인이에요.\n삭제 후에는 복구할 방법이 없어요.',
+        '네, 전부 삭제합니다'
+      );
+      if (!step2) return;
+      deleteAllBtn.disabled = true;
+      try {
+        const res = await fetch('/ledgers/' + key + '/rows', { method: 'DELETE' });
+        const result = await res.json();
+        if (!res.ok) {
+          showToast('전체삭제 실패: ' + (result.detail || '알 수 없는 오류'), 'error');
+          return;
+        }
+        showToast(result.deleted_count + '건을 전부 삭제했습니다.', 'success');
+        rowsWrap.classList.remove('open');
+        loadLedgersList();
+      } catch (err) {
+        showToast('전체삭제 실패: ' + err.message, 'error');
+      } finally {
+        deleteAllBtn.disabled = false;
+      }
+    });
+    actions.appendChild(deleteAllBtn);
+
+    if (key === 'work_progress') {
+      const statsBtn = document.createElement('button');
+      statsBtn.className = 'ledger-download-btn';
+      statsBtn.textContent = '📊 통계';
+      statsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openDashboardModal();
+      });
+      actions.appendChild(statsBtn);
+    }
+
+    top.appendChild(actions);
+
+    const rowsWrap = document.createElement('div');
+    rowsWrap.className = 'ledger-rows-wrap';
+
+    top.addEventListener('click', async () => {
+      const willOpen = !rowsWrap.classList.contains('open');
+      rowsWrap.classList.toggle('open');
+      if (willOpen) await loadLedgerRows(key, rowsWrap);
+    });
+
+    card.appendChild(top);
+    card.appendChild(rowsWrap);
+    ledgersList.appendChild(card);
+  }
+
+  // ---------- 운영 대시보드 ----------
+  const dashboardBtn = document.getElementById('dashboard-btn');
+  const dashboardOverlay = document.getElementById('dashboard-overlay');
+  const dashboardClose = document.getElementById('dashboard-close');
+  const dashboardRefresh = document.getElementById('dashboard-refresh');
+  const dashboardClockEl = document.getElementById('dashboard-clock');
+  const dashboardUpdatedEl = document.getElementById('dashboard-updated');
+  let wpStatusChartInstance = null;
+  let wpDeptChartInstance = null;
+  let dashboardClockTimer = null;
+
+  function tickDashboardClock() {
+    const now = new Date();
+    const days = ['일', '월', '화', '수', '목', '금', '토'];
+    const pad = n => String(n).padStart(2, '0');
+    dashboardClockEl.textContent =
+      now.getFullYear() + '.' + pad(now.getMonth() + 1) + '.' + pad(now.getDate()) +
+      ' (' + days[now.getDay()] + ') ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+  }
+
+  function openDashboardModal() {
+    dashboardOverlay.classList.add('open');
+    tickDashboardClock();
+    if (dashboardClockTimer) clearInterval(dashboardClockTimer);
+    dashboardClockTimer = setInterval(tickDashboardClock, 1000);
+    loadDashboard();
+  }
+  function closeDashboardModal() {
+    dashboardOverlay.classList.remove('open');
+    if (dashboardClockTimer) { clearInterval(dashboardClockTimer); dashboardClockTimer = null; }
+  }
+  dashboardBtn.addEventListener('click', openDashboardModal);
+  dashboardClose.addEventListener('click', closeDashboardModal);
+  dashboardOverlay.addEventListener('click', (e) => {
+    if (e.target === dashboardOverlay) closeDashboardModal();
+  });
+  dashboardRefresh.addEventListener('click', () => {
+    dashboardRefresh.classList.add('spinning');
+    loadDashboard().finally(() => {
+      setTimeout(() => dashboardRefresh.classList.remove('spinning'), 400);
+    });
+  });
+
+  // 상태 색상: 지원요청=긴급(빨강), 진행중=주의(호박색), 완료=성공(초록), 보류=중립(회색)
+  const WP_STATUS_COLORS = { '지원요청': '#e5484d', '진행중': '#f2a93b', '완료': '#2fae64', '보류': '#9aa3b2' };
+  // 이력대장별 막대바에 쓸 구분 색상 (파랑 계열 + 포인트 컬러)
+  const LEDGER_BAR_COLORS = ['#3b6ef6', '#6c8ef5', '#2fae64', '#f2a93b', '#9b6bd6', '#e0607a'];
+  const chartTextColor = () => (getComputedStyle(document.body).getPropertyValue('--text') || '#eee').trim();
+  const chartGridColor = () => (getComputedStyle(document.body).getPropertyValue('--border') || '#333').trim();
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
+  }
+
+  async function loadDashboard() {
+    await Promise.all([
+      loadNotices(),
+      loadLedgerCountsCard(),
+      loadWpStats(),
+      loadUsageCard(),
+      loadCurrentWorkList(),
+      load4mRecentList(),
+    ]);
+    const pad = n => String(n).padStart(2, '0');
+    const n = new Date();
+    dashboardUpdatedEl.textContent = '마지막 업데이트 ' + pad(n.getHours()) + ':' + pad(n.getMinutes()) + ':' + pad(n.getSeconds());
+  }
+
+  // ---------- 📢 공지사항 ----------
+  const noticeAddBtn = document.getElementById('notice-add-btn');
+  const noticeForm = document.getElementById('notice-form');
+  const noticeTitleInput = document.getElementById('notice-title-input');
+  const noticeContentInput = document.getElementById('notice-content-input');
+  const noticeImportanceInput = document.getElementById('notice-importance-input');
+  const noticeEventDateInput = document.getElementById('notice-event-date-input');
+  const noticePinnedInput = document.getElementById('notice-pinned-input');
+  const noticeSaveBtn = document.getElementById('notice-save-btn');
+  const noticeCancelBtn = document.getElementById('notice-cancel-btn');
+  const noticeFormStatus = document.getElementById('notice-form-status');
+  const noticeListEl = document.getElementById('notice-list');
+  const NOTICE_IMPORTANCE_COLORS = { '긴급': '#e5484d', '중요': '#f2a93b', '일반': '#3b6ef6' };
+
+  function resetNoticeForm() {
+    noticeTitleInput.value = '';
+    noticeContentInput.value = '';
+    noticeImportanceInput.value = '일반';
+    noticeEventDateInput.value = '';
+    noticePinnedInput.checked = false;
+    noticeFormStatus.textContent = '';
+  }
+  noticeAddBtn.addEventListener('click', () => {
+    noticeForm.style.display = noticeForm.style.display === 'none' ? 'flex' : 'none';
+  });
+  noticeCancelBtn.addEventListener('click', () => {
+    noticeForm.style.display = 'none';
+    resetNoticeForm();
+  });
+  noticeSaveBtn.addEventListener('click', async () => {
+    const title = noticeTitleInput.value.trim();
+    if (!title) {
+      noticeFormStatus.textContent = '제목을 입력해주세요.';
+      return;
+    }
+    noticeSaveBtn.disabled = true;
+    try {
+      const res = await fetch('/notices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title,
+          content: noticeContentInput.value.trim(),
+          importance: noticeImportanceInput.value,
+          event_date: noticeEventDateInput.value,
+          pinned: noticePinnedInput.checked,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '등록 실패');
+      showToast('공지사항을 등록했습니다.', 'success');
+      noticeForm.style.display = 'none';
+      resetNoticeForm();
+      renderNotices(data.items || []);
+    } catch (err) {
+      noticeFormStatus.textContent = '등록 실패: ' + err.message;
+    } finally {
+      noticeSaveBtn.disabled = false;
+    }
+  });
+
+  async function loadNotices() {
+    // 공지 작성은 전체 사용자에게 열려 있고, 삭제만 관리자 전용이다.
+    noticeAddBtn.style.display = 'inline-block';
+    try {
+      const res = await fetch('/notices');
+      const data = await res.json();
+      renderNotices(data.items || []);
+    } catch (err) {
+      noticeListEl.innerHTML = '<div class="dash-list-empty">공지사항을 불러오지 못했습니다.</div>';
+    }
+  }
+
+  function renderNotices(items) {
+    if (items.length === 0) {
+      noticeListEl.innerHTML = '<div class="dash-list-empty">등록된 공지사항이 없습니다.</div>';
+      return;
+    }
+    noticeListEl.innerHTML = '';
+    items.forEach(n => {
+      const row = document.createElement('div');
+      row.className = 'notice-row';
+      row.style.setProperty('--notice-accent', NOTICE_IMPORTANCE_COLORS[n.importance] || '#9aa3b2');
+      const eventTag = n.event_date ? '<span class="notice-event-tag">📅 ' + escapeHtml(n.event_date) + '</span>' : '';
+      row.innerHTML =
+        '<div class="notice-badge notice-badge-' + escapeHtml(n.importance || '일반') + '">' + escapeHtml(n.importance || '일반') + '</div>' +
+        '<div class="notice-main">' +
+          '<div class="notice-title-row">' + (n.pinned ? '<span class="notice-pin-icon">📌</span>' : '') + escapeHtml(n.title) + eventTag + '</div>' +
+          (n.content ? '<div class="notice-content">' + escapeHtml(n.content) + '</div>' : '') +
+          '<div class="notice-meta">' + escapeHtml(n.author || '') + ' · ' + escapeHtml(n.created_at || '') + '</div>' +
+        '</div>';
+      if (currentUserRole === 'admin') {
+        const delBtn = document.createElement('button');
+        delBtn.className = 'notice-delete';
+        delBtn.textContent = '✕';
+        delBtn.title = '공지 삭제';
+        delBtn.addEventListener('click', async () => {
+          if (!(await showConfirm('"' + n.title + '" 공지를 삭제할까요?'))) return;
+          try {
+            const res = await fetch('/notices/' + n.id, { method: 'DELETE' });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || '삭제 실패');
+            showToast('공지사항을 삭제했습니다.', 'success');
+            renderNotices(data.items || []);
+          } catch (err) {
+            showToast('삭제 실패: ' + err.message, 'error');
+          }
+        });
+        row.appendChild(delBtn);
+      }
+      noticeListEl.appendChild(row);
+    });
+  }
+
+  // 도넛 중앙에 총 건수를 표시하는 커스텀 Chart.js 플러그인
+  const centerTextPlugin = {
+    id: 'centerText',
+    afterDraw(chart) {
+      if (chart.config.type !== 'doughnut' || !chart._centerText) return;
+      const { ctx, chartArea: { left, right, top, bottom } } = chart;
+      const cx = (left + right) / 2;
+      const cy = (top + bottom) / 2;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = chartTextColor();
+      ctx.font = '700 18px Calibri, sans-serif';
+      ctx.fillText(chart._centerText.value, cx, cy - 7);
+      ctx.font = '600 9.5px Calibri, sans-serif';
+      ctx.fillStyle = '#9aa3b2';
+      ctx.fillText(chart._centerText.label, cx, cy + 11);
+      ctx.restore();
+    },
+  };
+  if (typeof Chart !== 'undefined') Chart.register(centerTextPlugin);
+
+  // hex 색상을 살짝 어둡게/밝게 만드는 헬퍼 (그라데이션 하단 톤용)
+  function shade(hex, percent) {
+    const n = parseInt(hex.replace('#', ''), 16);
+    let r = (n >> 16) + Math.round(255 * (percent / 100));
+    let g = ((n >> 8) & 0xff) + Math.round(255 * (percent / 100));
+    let b = (n & 0xff) + Math.round(255 * (percent / 100));
+    r = Math.max(0, Math.min(255, r));
+    g = Math.max(0, Math.min(255, g));
+    b = Math.max(0, Math.min(255, b));
+    return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+  }
+
+  // 대장별 기록 건수 - 캔버스 그래프 대신 슬림한 막대바 리스트로 표시 (세로 공간 절약)
+  async function loadLedgerCountsCard() {
+    const box = document.getElementById('dash-ledger-count-list');
+    try {
+      const res = await fetch('/ledgers');
+      const data = await res.json();
+      const keys = Object.keys(data);
+      const labels = keys.map(k => data[k].label.replace(' 이력관리대장', '').replace(' 대장', ''));
+      const values = keys.map(k => data[k].row_count);
+      const total = values.reduce((a, b) => a + b, 0);
+      document.getElementById('dash-total-ledger-rows').textContent = total.toLocaleString() + '건';
+      const max = Math.max(1, ...values);
+
+      box.innerHTML = '';
+      keys.forEach((k, i) => {
+        const pct = Math.round((values[i] / max) * 100);
+        const color = LEDGER_BAR_COLORS[i % LEDGER_BAR_COLORS.length];
+        const row = document.createElement('div');
+        row.className = 'dash-bar-row';
+        row.innerHTML =
+          '<div class="dash-bar-row-top">' +
+            '<span class="dash-bar-row-label">' + escapeHtml(labels[i]) + '</span>' +
+            '<span class="dash-bar-row-value">' + values[i].toLocaleString() + '건</span>' +
+          '</div>' +
+          '<div class="dash-bar-track"><div class="dash-bar-fill" style="width:' + pct + '%;background:linear-gradient(90deg,' + color + ',' + shade(color, -14) + ')"></div></div>';
+        box.appendChild(row);
+      });
+    } catch (err) {
+      document.getElementById('dash-total-ledger-rows').textContent = '-';
+      box.innerHTML = '<div class="dash-list-empty">불러오지 못했습니다.</div>';
+    }
+  }
+
+  // hex 색상을 살짝 어둡게/밝게 만드는 헬퍼 (그라데이션 하단 톤용)
+  function shade(hex, percent) {
+    const n = parseInt(hex.replace('#', ''), 16);
+    let r = (n >> 16) + Math.round(255 * (percent / 100));
+    let g = ((n >> 8) & 0xff) + Math.round(255 * (percent / 100));
+    let b = (n & 0xff) + Math.round(255 * (percent / 100));
+    r = Math.max(0, Math.min(255, r));
+    g = Math.max(0, Math.min(255, g));
+    b = Math.max(0, Math.min(255, b));
+    return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function loadUsageCard() {
+    try {
+      const res = await fetch('/usage/summary');
+      const data = await res.json();
+      document.getElementById('dash-month-cost').textContent = '$' + data.this_month.cost.toFixed(2);
+    } catch (err) {
+      document.getElementById('dash-month-cost').textContent = '-';
+    }
+  }
+
+  async function loadWpStats() {
+    try {
+      const res = await fetch('/ledgers/work_progress/stats');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '불러오지 못했습니다.');
+
+      document.getElementById('dash-wp-urgent').textContent = (data.by_status['지원요청'] || 0) + '건';
+      document.getElementById('dash-wp-inprogress').textContent = (data.by_status['진행중'] || 0) + '건';
+      document.getElementById('dash-wp-done').textContent = (data.by_status['완료'] || 0) + '건';
+      document.getElementById('dash-urgent-card').classList.toggle('dash-card-urgent-active', (data.by_status['지원요청'] || 0) > 0);
+
+      if (!data.total) {
+        if (wpStatusChartInstance) { wpStatusChartInstance.destroy(); wpStatusChartInstance = null; }
+        if (wpDeptChartInstance) { wpDeptChartInstance.destroy(); wpDeptChartInstance = null; }
+        return;
+      }
+
+      // 전체 상태 비율 (도넛) - 중앙에 총 건수를 표시하고, 두께감 있는 링으로 표현
+      const statusLabels = Object.keys(data.by_status).filter(k => data.by_status[k] > 0);
+      const statusValues = statusLabels.map(k => data.by_status[k]);
+      const statusColors = statusLabels.map(k => WP_STATUS_COLORS[k] || '#999');
+
+      if (wpStatusChartInstance) wpStatusChartInstance.destroy();
+      wpStatusChartInstance = new Chart(document.getElementById('wp-status-chart'), {
+        type: 'doughnut',
+        data: {
+          labels: statusLabels,
+          datasets: [{
+            data: statusValues,
+            backgroundColor: statusColors,
+            borderWidth: 3,
+            borderColor: getComputedStyle(document.body).getPropertyValue('--bg') || '#fff',
+            hoverOffset: 6,
+            borderRadius: 4,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '72%',
+          plugins: { legend: { position: 'bottom', labels: { color: chartTextColor(), font: { size: 10 }, boxWidth: 10, padding: 8 } } },
+        },
+      });
+      wpStatusChartInstance._centerText = { value: String(data.total), label: '전체' };
+      wpStatusChartInstance.update();
+
+      // 부서별 진행상태 (누적 막대) - 얇고 둥근 막대로 정돈된 느낌
+      const depts = Object.keys(data.by_department);
+      const statusKeys = ['지원요청', '진행중', '완료', '보류'];
+      const deptDatasets = statusKeys.map((status, i) => ({
+        label: status,
+        data: depts.map(d => data.by_department[d][status] || 0),
+        backgroundColor: WP_STATUS_COLORS[status],
+        borderRadius: i === statusKeys.length - 1 ? 5 : 0,
+        maxBarThickness: 26,
+      }));
+
+      if (wpDeptChartInstance) wpDeptChartInstance.destroy();
+      wpDeptChartInstance = new Chart(document.getElementById('wp-dept-chart'), {
+        type: 'bar',
+        data: { labels: depts, datasets: deptDatasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true, ticks: { color: chartTextColor(), font: { size: 9 } }, grid: { display: false } },
+            y: { stacked: true, beginAtZero: true, ticks: { precision: 0, color: chartTextColor(), font: { size: 9 } }, grid: { color: chartGridColor() } },
+          },
+          plugins: { legend: { position: 'bottom', labels: { color: chartTextColor(), font: { size: 10 }, boxWidth: 10, padding: 8 } } },
+        },
+      });
+    } catch (err) {
+      // 통계 로딩 실패는 조용히 넘어간다 (카드/다른 그래프는 정상 표시)
+    }
+  }
+
+  // 🏢 부서별 현재 업무 현황 (진행중/완료/보류 최신 상태만, 부서별로 묶어서 표시)
+  async function loadCurrentWorkList() {
+    const box = document.getElementById('dash-current-work-list');
+    box.innerHTML = '<div class="dash-list-empty">불러오는 중...</div>';
+    try {
+      const res = await fetch('/ledgers/work-progress-current');
+      const data = await res.json();
+      const items = data.items || [];
+      if (items.length === 0) {
+        box.innerHTML = '<div class="dash-list-empty">아직 기록된 업무진행현황이 없습니다.</div>';
+        return;
+      }
+      box.innerHTML = '';
+      const STATUS_OPTIONS = ['지원요청', '진행중', '보류', '완료'];
+      items.forEach(it => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'dash-wp-item';
+
+        const row = document.createElement('div');
+        row.className = 'dash-wp-row';
+        const status = it.status || '진행중';
+        const statusClass = 'dash-status-' + (STATUS_OPTIONS.includes(status) ? status : '진행중');
+        if (status === '지원요청') row.classList.add('dash-wp-row-urgent');
+        row.style.setProperty('--wp-accent', WP_STATUS_COLORS[status] || '#9aa3b2');
+        row.innerHTML =
+          '<div class="dash-wp-dept" title="' + escapeHtml(it.department || '미지정') + '">' + escapeHtml(it.department || '미지정') + '</div>' +
+          '<div class="dash-wp-main" title="클릭하면 변경 이력을 볼 수 있어요">' +
+            '<div class="dash-wp-task">' + escapeHtml(it.task_title || '(제목 없음)') + ' <span class="dash-wp-history-hint">🕘</span></div>' +
+            '<div class="dash-wp-meta">' + escapeHtml(it.author || '') + ' · ' + escapeHtml(it.date || '') + '</div>' +
+          '</div>' +
+          '<select class="dash-status-select ' + statusClass + '">' +
+            STATUS_OPTIONS.map(s => '<option value="' + s + '"' + (s === status ? ' selected' : '') + '>' + s + '</option>').join('') +
+          '</select>' +
+          (status === '완료' ? '<button type="button" class="dash-wp-dismiss-btn" title="대시보드에서 지우기 (이력은 그대로 보존)">✕</button>' : '');
+
+        const select = row.querySelector('.dash-status-select');
+        select.addEventListener('change', async () => {
+          const newStatus = select.value;
+          select.disabled = true;
+          try {
+            const res = await fetch('/ledgers/work-progress/set-status', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                department: it.department || '',
+                author: it.author || '',
+                task_title: it.task_title || '',
+                status: newStatus,
+              }),
+            });
+            const result = await res.json();
+            if (!res.ok) throw new Error(result.detail || '변경 실패');
+            showToast('"' + (it.task_title || '') + '" 상태를 ' + newStatus + '(으)로 변경했습니다.', 'success');
+            loadDashboard();
+          } catch (err) {
+            showToast('상태 변경 실패: ' + err.message, 'error');
+            select.value = status;
+            select.disabled = false;
+          }
+        });
+
+        // 완료 항목 "지우기" 버튼 → 대시보드 화면에서만 숨김 (이력은 그대로 보존, 잠깐 실행취소 가능)
+        const dismissBtn = row.querySelector('.dash-wp-dismiss-btn');
+        if (dismissBtn) {
+          dismissBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const ok = await showConfirm(
+              '"' + (it.task_title || '') + '" 항목을 대시보드 화면에서 지울까요?\n(엑셀 이력에는 그대로 남습니다)',
+              '지우기'
+            );
+            if (!ok) return;
+            dismissBtn.disabled = true;
+            try {
+              const res = await fetch('/ledgers/work-progress/dismiss', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  department: it.department || '',
+                  author: it.author || '',
+                  task_title: it.task_title || '',
+                  row_number: it.row_number,
+                }),
+              });
+              const result = await res.json();
+              if (!res.ok) throw new Error(result.detail || '지우기 실패');
+              wrapper.remove();
+              showToast('"' + (it.task_title || '') + '" 항목을 대시보드에서 지웠습니다. (이력은 보존됨)', 'success');
+            } catch (err) {
+              showToast('지우기 실패: ' + err.message, 'error');
+              dismissBtn.disabled = false;
+            }
+          });
+        }
+
+        // 업무명 클릭 시 → 전체 변경 이력(타임라인) 펼치기/접기
+        const historyPanel = document.createElement('div');
+        historyPanel.className = 'dash-wp-history';
+        historyPanel.style.display = 'none';
+
+        const mainEl = row.querySelector('.dash-wp-main');
+        mainEl.addEventListener('click', async () => {
+          const opening = historyPanel.style.display === 'none';
+          historyPanel.style.display = opening ? 'flex' : 'none';
+          if (opening && !historyPanel.dataset.loaded) {
+            historyPanel.innerHTML = '<div class="dash-list-empty">불러오는 중...</div>';
+            try {
+              const params = new URLSearchParams({
+                department: it.department || '', author: it.author || '', task_title: it.task_title || '',
+              });
+              const res = await fetch('/ledgers/work-progress/history?' + params.toString());
+              const data = await res.json();
+              const hist = data.items || [];
+              if (hist.length === 0) {
+                historyPanel.innerHTML = '<div class="dash-list-empty">이력이 없습니다.</div>';
+              } else {
+                historyPanel.innerHTML = hist.map(h => {
+                  const color = WP_STATUS_COLORS[h.status] || '#9aa3b2';
+                  return '<div class="dash-wp-history-row">' +
+                    '<span class="dash-wp-history-dot" style="background:' + color + '"></span>' +
+                    '<span class="dash-wp-history-date">' + escapeHtml(h.date || '') + '</span>' +
+                    '<span class="dash-wp-history-status" style="color:' + color + '">' + escapeHtml(h.status || '') + '</span>' +
+                    '<span class="dash-wp-history-detail">' + escapeHtml(h.task_detail || '') + '</span>' +
+                  '</div>';
+                }).join('');
+              }
+              historyPanel.dataset.loaded = '1';
+            } catch (err) {
+              historyPanel.innerHTML = '<div class="dash-list-empty">불러오지 못했습니다.</div>';
+            }
+          }
+        });
+
+        wrapper.appendChild(row);
+        wrapper.appendChild(historyPanel);
+        box.appendChild(wrapper);
+      });
+    } catch (err) {
+      box.innerHTML = '<div class="dash-list-empty">불러오지 못했습니다.</div>';
+    }
+  }
+
+  // 🔧 4M변경사항 최신 이력
+  async function load4mRecentList() {
+    const box = document.getElementById('dash-4m-list');
+    box.innerHTML = '<div class="dash-list-empty">불러오는 중...</div>';
+    try {
+      const res = await fetch('/ledgers/4m_change/recent?limit=8');
+      const data = await res.json();
+      const items = data.items || [];
+      if (items.length === 0) {
+        box.innerHTML = '<div class="dash-list-empty">아직 기록된 4M변경사항이 없습니다.</div>';
+        return;
+      }
+      box.innerHTML = '';
+      items.forEach(it => {
+        const row = document.createElement('div');
+        row.className = 'dash-4m-row';
+        row.innerHTML =
+          '<div class="dash-4m-title">' + escapeHtml(it.item || '(품명 없음)') + (it.department ? ' · ' + escapeHtml(it.department) : '') + '</div>' +
+          '<div class="dash-4m-meta">' + escapeHtml(it.reason || '') + (it.date ? ' · ' + escapeHtml(it.date) : '') + '</div>';
+        box.appendChild(row);
+      });
+    } catch (err) {
+      box.innerHTML = '<div class="dash-list-empty">불러오지 못했습니다.</div>';
+    }
+  }
+
+  async function loadLedgerRows(key, rowsWrap) {
+    rowsWrap.innerHTML = '<div class="ledger-rows-empty">불러오는 중...</div>';
+    try {
+      const res = await fetch('/ledgers/' + key + '/rows');
+      const data = await res.json();
+      renderLedgerRows(key, rowsWrap, data.rows || []);
+    } catch (err) {
+      rowsWrap.innerHTML = '<div class="ledger-rows-empty">불러오지 못했습니다.</div>';
+    }
+  }
+
+  function renderLedgerRows(key, rowsWrap, rows) {
+    if (rows.length === 0) {
+      rowsWrap.innerHTML = '<div class="ledger-rows-empty">기록된 내용이 없습니다</div>';
+      return;
+    }
+    rowsWrap.innerHTML = '';
+    const fieldLabels = LEDGER_FIELD_LABELS[key] || [];
+    rows.forEach(row => {
+      const item = document.createElement('div');
+      item.className = 'ledger-row-item';
+
+      const parts = [];
+      fieldLabels.forEach(([fkey, name]) => {
+        if (row[fkey]) parts.push(name + ': ' + row[fkey]);
+      });
+      const summary = document.createElement('div');
+      summary.className = 'ledger-row-summary';
+      summary.innerHTML = '<span class="ledger-row-num">#' + row.row_number + '</span>' +
+        (row.date ? row.date + ' · ' : '') + parts.slice(0, 4).join(' · ');
+      item.appendChild(summary);
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'ledger-row-delete';
+      delBtn.textContent = '✕';
+      delBtn.addEventListener('click', async () => {
+        if (!(await showConfirm('이 기록을 삭제할까요? (되돌릴 수 없어요)'))) return;
+        try {
+          const res = await fetch('/ledgers/' + key + '/rows/' + row.row_number, { method: 'DELETE' });
+          const result = await res.json();
+          if (!res.ok) {
+            showToast('삭제 실패: ' + (result.detail || '알 수 없는 오류'), 'error');
+            return;
+          }
+          showToast('삭제되었습니다. (총 ' + result.total_rows + '건)', 'success');
+          loadLedgerRows(key, rowsWrap);
+          const countEl = document.getElementById('ledger-count-' + key);
+          if (countEl) countEl.textContent = result.total_rows + '건 기록됨 · 눌러서 보기/삭제';
+        } catch (err) {
+          showToast('삭제 실패: ' + err.message, 'error');
+        }
+      });
+      item.appendChild(delBtn);
+
+      rowsWrap.appendChild(item);
+    });
+  }
+
+  // 대화 후 자동으로 이력대장 기록을 제안하는 카드
+  async function suggestLedgerIfRelevant() {
+    if (!currentSessionId) return;
+    try {
+      const res = await fetch('/ledgers/classify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: currentSessionId })
+      });
+      const data = await res.json();
+      if (!data.ledger_type) return;
+      renderLedgerSuggestCard(data.ledger_type, data.label, data.fields || {});
+    } catch (err) {
+      // 무시 - 제안 기능 실패해도 채팅 자체는 문제없어야 함
+    }
+  }
+
+  function renderLedgerSuggestCard(ledgerType, label, fields) {
+    const emptyEl = document.getElementById('empty');
+    if (emptyEl) emptyEl.remove();
+
+    const card = document.createElement('div');
+    card.className = 'ledger-suggest-card';
+
+    const title = document.createElement('div');
+    title.className = 'ledger-suggest-title';
+    title.textContent = '📋 이 내용을 "' + label + '"에 기록할까요?';
+    card.appendChild(title);
+
+    const fieldLabels = LEDGER_FIELD_LABELS[ledgerType] || [];
+    const lines = fieldLabels
+      .map(([key, name]) => (fields[key] ? name + ': ' + fields[key] : null))
+      .filter(Boolean);
+    if (lines.length > 0) {
+      const fieldsEl = document.createElement('div');
+      fieldsEl.className = 'ledger-suggest-fields';
+      fieldsEl.textContent = lines.join('\n');
+      card.appendChild(fieldsEl);
+    }
+
+    const btnWrap = document.createElement('div');
+    btnWrap.className = 'ledger-suggest-buttons';
+
+    const recordBtn = document.createElement('button');
+    recordBtn.className = 'ledger-suggest-record';
+    recordBtn.textContent = '기록하기';
+    recordBtn.addEventListener('click', async () => {
+      recordBtn.disabled = true;
+      recordBtn.textContent = '기록 중...';
+      try {
+        const res = await fetch('/ledgers/' + ledgerType + '/append', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fields })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast('기록 실패: ' + (data.detail || '알 수 없는 오류'), 'error');
+          recordBtn.disabled = false;
+          recordBtn.textContent = '기록하기';
+          return;
+        }
+        showToast('"' + label + '"에 기록했습니다. (총 ' + data.total_rows + '건)', 'success');
+        card.remove();
+      } catch (err) {
+        showToast('기록 실패: ' + err.message, 'error');
+        recordBtn.disabled = false;
+        recordBtn.textContent = '기록하기';
+      }
+    });
+
+    const dismissBtn = document.createElement('button');
+    dismissBtn.className = 'ledger-suggest-dismiss';
+    dismissBtn.textContent = '무시';
+    dismissBtn.addEventListener('click', () => card.remove());
+
+    btnWrap.appendChild(recordBtn);
+    btnWrap.appendChild(dismissBtn);
+    card.appendChild(btnWrap);
+
+    chatEl.appendChild(card);
+    chatEl.scrollTop = chatEl.scrollHeight;
+  }
+
+  const settingsBtn = document.getElementById('settings-btn');
+  const settingsOverlay = document.getElementById('settings-overlay');
+  const settingsClose = document.getElementById('settings-close');
+  const settingsSave = document.getElementById('settings-save');
+  const settingsStatus = document.getElementById('settings-status');
+  const settingsCompanyInput = document.getElementById('settings-company');
+  const settingsPromptInput = document.getElementById('settings-prompt');
+  const settingsModelInput = document.getElementById('settings-model');
+  const settingsMaxTokensInput = document.getElementById('settings-max-tokens');
+  const settingsBudgetInput = document.getElementById('settings-budget');
+  const settingsSlackInput = document.getElementById('settings-slack');
+
+  function openSettingsModal() {
+    settingsOverlay.classList.add('open');
+    loadSettings();
+  }
+  function closeSettingsModal() {
+    settingsOverlay.classList.remove('open');
+    settingsStatus.textContent = '';
+  }
+  settingsBtn.addEventListener('click', openSettingsModal);
+  settingsClose.addEventListener('click', closeSettingsModal);
+  settingsOverlay.addEventListener('click', (e) => {
+    if (e.target === settingsOverlay) closeSettingsModal();
+  });
+
+  async function loadSettings() {
+    settingsStatus.textContent = '불러오는 중...';
+    try {
+      const res = await fetch('/admin/settings');
+      const data = await res.json();
+      settingsCompanyInput.value = data.company_name || '';
+      settingsPromptInput.value = data.system_prompt || '';
+      settingsModelInput.value = data.model_name || '';
+      settingsMaxTokensInput.value = data.max_tokens || '';
+      settingsBudgetInput.value = data.monthly_budget_usd ?? 0;
+      settingsSlackInput.value = data.slack_webhook_url || '';
+      settingsStatus.textContent = '';
+    } catch (err) {
+      settingsStatus.textContent = '설정을 불러오지 못했습니다.';
+    }
+  }
+
+  settingsSave.addEventListener('click', async () => {
+    const maxTokens = parseInt(settingsMaxTokensInput.value, 10);
+    if (!maxTokens || maxTokens < 128 || maxTokens > 8000) {
+      settingsStatus.textContent = '최대 답변 길이는 128~8000 사이 숫자여야 합니다.';
+      return;
+    }
+    const budget = parseFloat(settingsBudgetInput.value);
+    if (isNaN(budget) || budget < 0) {
+      settingsStatus.textContent = '예산 한도는 0 이상 숫자여야 합니다.';
+      return;
+    }
+
+    const payload = {
+      company_name: settingsCompanyInput.value.trim(),
+      system_prompt: settingsPromptInput.value.trim(),
+      model_name: settingsModelInput.value.trim(),
+      max_tokens: maxTokens,
+      monthly_budget_usd: budget,
+      slack_webhook_url: settingsSlackInput.value.trim(),
+    };
+
+    settingsSave.disabled = true;
+    settingsStatus.textContent = '저장 중...';
+    try {
+      const res = await fetch('/admin/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        settingsStatus.textContent = '저장 실패: ' + (data.detail || '알 수 없는 오류');
+        return;
+      }
+      document.getElementById('company-name').textContent = data.company_name + ' Chatbot';
+      settingsStatus.textContent = '저장 완료!';
+    } catch (err) {
+      settingsStatus.textContent = '저장 실패: ' + err.message;
+    } finally {
+      settingsSave.disabled = false;
+    }
+  });
+
+  // ---------- 사용자 관리 모달 ----------
+  const usersBtn = document.getElementById('users-btn');
+  const usersOverlay = document.getElementById('users-overlay');
+  const usersClose = document.getElementById('users-close');
+  const usersMeInfo = document.getElementById('users-me-info');
+  const usersAdminSection = document.getElementById('users-admin-section');
+  const usersList = document.getElementById('users-list');
+  const mypwInput = document.getElementById('mypw-input');
+  const mypwSave = document.getElementById('mypw-save');
+  const mypwStatus = document.getElementById('mypw-status');
+  const newUserUsername = document.getElementById('newuser-username');
+  const newUserPassword = document.getElementById('newuser-password');
+  const newUserDepartment = document.getElementById('newuser-department');
+  const newUserRole = document.getElementById('newuser-role');
+  const newUserSave = document.getElementById('newuser-save');
+  const newUserStatus = document.getElementById('newuser-status');
+
+  let currentUserRole = null; // 'admin' | 'user' | null(미확인)
+
+  async function loadMe() {
+    try {
+      const res = await fetch('/me');
+      const data = await res.json();
+      currentUserRole = data.role;
+      // 관리자가 아니면 회사 전체 설정(⚙️ 설정) 버튼 자체를 숨김
+      if (currentUserRole !== 'admin') {
+        settingsBtn.style.display = 'none';
+      }
+      return data;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function openUsersModal() {
+    usersOverlay.classList.add('open');
+    loadUsersModalContent();
+  }
+  function closeUsersModal() {
+    usersOverlay.classList.remove('open');
+    mypwInput.value = '';
+    mypwStatus.textContent = '';
+    newUserUsername.value = '';
+    newUserPassword.value = '';
+    newUserStatus.textContent = '';
+  }
+  usersBtn.addEventListener('click', openUsersModal);
+  usersClose.addEventListener('click', closeUsersModal);
+  usersOverlay.addEventListener('click', (e) => {
+    if (e.target === usersOverlay) closeUsersModal();
+  });
+
+  async function loadUsersModalContent() {
+    const me = await loadMe();
+    if (me) {
+      const roleLabel = me.role === 'admin' ? '관리자' : '일반 사용자';
+      usersMeInfo.textContent = me.username + ' (' + roleLabel + ')';
+    }
+    if (me && me.role === 'admin') {
+      usersAdminSection.style.display = 'block';
+      loadUsersList();
+    } else {
+      usersAdminSection.style.display = 'none';
+    }
+  }
+
+  async function loadUsersList() {
+    usersList.innerHTML = skeletonList(2);
+    try {
+      const res = await fetch('/admin/users');
+      const data = await res.json();
+      renderUsersList(data.users || []);
+    } catch (err) {
+      usersList.innerHTML = '<div id="docs-empty-msg">불러오지 못했습니다.</div>';
+    }
+  }
+
+  function renderUsersList(userList) {
+    if (userList.length === 0) {
+      usersList.innerHTML = '<div id="docs-empty-msg">사용자가 없습니다</div>';
+      return;
+    }
+    usersList.innerHTML = '';
+    userList.forEach(u => {
+      const row = document.createElement('div');
+      row.className = 'user-row';
+      row.innerHTML =
+        '<div><span class="user-row-name">' + u.username + '</span>' +
+        '<span class="user-row-role">' + (u.role === 'admin' ? '관리자' : '일반') + '</span>' +
+        '<span class="user-row-dept">' + (u.department ? u.department : '부서 미지정') + '</span></div>';
+      const deptBtn = document.createElement('button');
+      deptBtn.className = 'user-row-edit-dept';
+      deptBtn.textContent = '부서수정';
+      deptBtn.title = '소속 부서 수정';
+      deptBtn.addEventListener('click', async () => {
+        const current = u.department || '';
+        const next = window.prompt(u.username + '님의 소속 부서를 입력해주세요.', current);
+        if (next === null) return;
+        try {
+          const res = await fetch('/admin/users/' + encodeURIComponent(u.username) + '/department', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ department: next.trim() })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showToast('부서 수정 실패: ' + (data.detail || '알 수 없는 오류'), 'error');
+            return;
+          }
+          showToast(u.username + '님의 부서를 저장했습니다.', 'success');
+          renderUsersList(data.users || []);
+        } catch (err) {
+          showToast('부서 수정 실패: ' + err.message, 'error');
+        }
+      });
+      row.appendChild(deptBtn);
+      const delBtn = document.createElement('button');
+      delBtn.className = 'user-row-delete';
+      delBtn.textContent = '✕';
+      delBtn.title = '사용자 삭제';
+      delBtn.addEventListener('click', async () => {
+        if (!(await showConfirm(u.username + ' 계정을 삭제할까요?'))) return;
+        try {
+          const res = await fetch('/admin/users/' + encodeURIComponent(u.username), { method: 'DELETE' });
+          const data = await res.json();
+          if (!res.ok) {
+            showToast('삭제 실패: ' + (data.detail || '알 수 없는 오류'), 'error');
+            return;
+          }
+          showToast(u.username + ' 계정을 삭제했습니다.', 'success');
+          renderUsersList(data.users || []);
+        } catch (err) {
+          showToast('삭제 실패: ' + err.message, 'error');
+        }
+      });
+      row.appendChild(delBtn);
+      usersList.appendChild(row);
+    });
+  }
+
+  mypwSave.addEventListener('click', async () => {
+    const newPw = mypwInput.value.trim();
+    if (newPw.length < 4) {
+      mypwStatus.textContent = '비밀번호는 4자 이상이어야 합니다.';
+      return;
+    }
+    mypwSave.disabled = true;
+    mypwStatus.textContent = '변경 중...';
+    try {
+      const res = await fetch('/me/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ new_password: newPw })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        mypwStatus.textContent = '변경 실패: ' + (data.detail || '알 수 없는 오류');
+        return;
+      }
+      mypwStatus.textContent = '변경 완료! 다시 로그인해주세요.';
+      mypwInput.value = '';
+      setTimeout(() => { window.location.href = '/login'; }, 1500);
+    } catch (err) {
+      mypwStatus.textContent = '변경 실패: ' + err.message;
+    } finally {
+      mypwSave.disabled = false;
+    }
+  });
+
+  newUserSave.addEventListener('click', async () => {
+    const uname = newUserUsername.value.trim();
+    const upw = newUserPassword.value.trim();
+    if (!uname || upw.length < 4) {
+      newUserStatus.textContent = '아이디를 입력하고, 비밀번호는 4자 이상으로 입력해주세요.';
+      return;
+    }
+    newUserSave.disabled = true;
+    newUserStatus.textContent = '추가 중...';
+    try {
+      const res = await fetch('/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: uname, password: upw, role: newUserRole.value, department: newUserDepartment.value.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        newUserStatus.textContent = '추가 실패: ' + (data.detail || '알 수 없는 오류');
+        return;
+      }
+      newUserStatus.textContent = uname + ' 계정을 추가했습니다.';
+      newUserUsername.value = '';
+      newUserPassword.value = '';
+      newUserDepartment.value = '';
+      renderUsersList(data.users || []);
+    } catch (err) {
+      newUserStatus.textContent = '추가 실패: ' + err.message;
+    } finally {
+      newUserSave.disabled = false;
+    }
+  });
+
+  // ---------- 문서 관리 모달 ----------
+  const docsBtn = document.getElementById('docs-btn');
+  const docsOverlay = document.getElementById('docs-overlay');
+  const docsClose = document.getElementById('docs-close');
+  const docsFileList = document.getElementById('docs-file-list');
+  const docsStatus = document.getElementById('docs-status');
+  const docFileInput = document.getElementById('doc-file-input');
+  const docFolderInput = document.getElementById('doc-folder-input');
+  const docsSearchInput = document.getElementById('docs-search-input');
+  let allDocFiles = [];
+
+  function openDocsModal() {
+    docsOverlay.classList.add('open');
+    docsSearchInput.value = '';
+    loadDocList();
+  }
+  function closeDocsModal() {
+    docsOverlay.classList.remove('open');
+  }
+  docsBtn.addEventListener('click', openDocsModal);
+  docsClose.addEventListener('click', closeDocsModal);
+  docsOverlay.addEventListener('click', (e) => {
+    if (e.target === docsOverlay) closeDocsModal();
+  });
+
+  docsSearchInput.addEventListener('input', () => {
+    const term = docsSearchInput.value.trim().toLowerCase();
+    if (!term) {
+      renderDocList(allDocFiles);
+      return;
+    }
+    renderDocList(allDocFiles.filter(p => p.toLowerCase().includes(term)), term);
+  });
+
+  async function loadDocList() {
+    docsFileList.innerHTML = skeletonList(3);
+    try {
+      const res = await fetch('/documents');
+      const data = await res.json();
+      allDocFiles = data.loaded_files || [];
+      renderDocList(allDocFiles);
+    } catch (err) {
+      docsFileList.innerHTML = '<div id="docs-empty-msg">문서 목록을 불러오지 못했습니다.</div>';
+    }
+  }
+
+  function renderDocList(files, searchTerm = '') {
+    if (files.length === 0) {
+      docsFileList.innerHTML = '<div id="docs-empty-msg">' +
+        (searchTerm ? '검색 결과가 없습니다' : '등록된 문서가 없습니다') + '</div>';
+      return;
+    }
+
+    // 폴더별로 묶기 (경로에 "/" 가 있으면 첫 구간을 폴더명으로 사용)
+    const groups = {};
+    files.forEach(path => {
+      const slashIdx = path.lastIndexOf('/');
+      const folder = slashIdx === -1 ? '(기본 위치)' : path.slice(0, slashIdx);
+      if (!groups[folder]) groups[folder] = [];
+      groups[folder].push(path);
+    });
+
+    docsFileList.innerHTML = '';
+    const folderNames = Object.keys(groups).sort();
+    // 검색 중이거나, 폴더가 하나뿐이면 굳이 접혀있을 필요 없이 자동으로 펼쳐서 보여준다
+    const autoOpen = !!searchTerm || folderNames.length === 1;
+
+    folderNames.forEach(folder => {
+      const group = document.createElement('div');
+      group.className = 'doc-folder-group' + (autoOpen ? ' open' : '');
+
+      const title = document.createElement('div');
+      title.className = 'doc-folder-title';
+      const isDefaultFolder = folder === '(기본 위치)';
+      title.innerHTML =
+        '<span class="doc-folder-arrow">▶</span>📁 <span class="doc-folder-name">' + escapeHtml(folder) + '</span>' +
+        (isDefaultFolder ? '' : '<button class="doc-folder-rename" title="폴더명 변경">✏️</button>') +
+        '<span class="doc-folder-count">' + groups[folder].length + '개</span>';
+      title.addEventListener('click', () => group.classList.toggle('open'));
+      if (!isDefaultFolder) {
+        const renameBtn = title.querySelector('.doc-folder-rename');
+        renameBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const newName = window.prompt('새 폴더명을 입력해주세요.', folder);
+          if (newName === null) return;
+          const trimmed = newName.trim();
+          if (!trimmed || trimmed === folder) return;
+          try {
+            const res = await fetch('/documents/rename-folder', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ old_folder: folder, new_folder: trimmed }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || '변경 실패');
+            showToast('폴더명을 "' + trimmed + '"(으)로 변경했습니다.', 'success');
+            loadDocList();
+          } catch (err) {
+            showToast('폴더명 변경 실패: ' + err.message, 'error');
+          }
+        });
+      }
+      group.appendChild(title);
+
+      const itemsWrap = document.createElement('div');
+      itemsWrap.className = 'doc-folder-items';
+
+      groups[folder].forEach(path => {
+        const displayName = path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) : path;
+        const item = document.createElement('div');
+        item.className = 'doc-item';
+
+        const nameEl = document.createElement('div');
+        nameEl.className = 'doc-name';
+        nameEl.textContent = displayName;
+        item.appendChild(nameEl);
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'doc-delete';
+        delBtn.textContent = '삭제';
+        delBtn.addEventListener('click', () => deleteDoc(path));
+        item.appendChild(delBtn);
+
+        itemsWrap.appendChild(item);
+      });
+
+      group.appendChild(itemsWrap);
+      docsFileList.appendChild(group);
+    });
+  }
+
+  async function uploadDocs(fileList) {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+
+    const folder = docFolderInput.value.trim();
+    docsStatus.textContent = `${files.length}개 파일 업로드 중...`;
+
+    const formData = new FormData();
+    files.forEach(f => formData.append('files', f));
+    if (folder) formData.append('folder', folder);
+
+    try {
+      const res = await fetch('/documents/upload', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (!res.ok) {
+        docsStatus.textContent = '업로드 실패: ' + (data.detail || '알 수 없는 오류');
+        return;
+      }
+      let msg = `${data.uploaded.length}개 업로드 완료 (총 ${data.chunk_count}개 문단 인식됨)`;
+      if (data.skipped && data.skipped.length > 0) {
+        msg += ` · 지원하지 않는 형식 ${data.skipped.length}개 제외`;
+      }
+      docsStatus.textContent = msg;
+      loadDocList();
+    } catch (err) {
+      docsStatus.textContent = '업로드 실패: ' + err.message;
+    }
+  }
+
+  async function deleteDoc(path) {
+    const displayName = path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) : path;
+    if (!(await showConfirm(displayName + ' 파일을 삭제할까요?'))) return;
+    docsStatus.textContent = '삭제 중...';
+    try {
+      const res = await fetch('/documents/' + path.split('/').map(encodeURIComponent).join('/'), { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) {
+        docsStatus.textContent = '삭제 실패: ' + (data.detail || '알 수 없는 오류');
+        return;
+      }
+      docsStatus.textContent = displayName + ' 삭제 완료';
+      loadDocList();
+    } catch (err) {
+      docsStatus.textContent = '삭제 실패: ' + err.message;
+    }
+  }
+
+  docFileInput.addEventListener('change', () => {
+    if (docFileInput.files.length > 0) {
+      uploadDocs(docFileInput.files);
+      docFileInput.value = '';
+    }
+  });
+
+  // 드래그 앤 드롭 업로드 (여러 파일, 폴더째로 드래그한 경우는 지원하지 않고 파일만 인식)
+  const uploadBox = document.querySelector('label.upload-box');
+  ['dragover', 'dragenter'].forEach(evt => {
+    uploadBox.addEventListener(evt, (e) => {
+      e.preventDefault();
+      uploadBox.style.borderColor = 'var(--accent)';
+    });
+  });
+  ['dragleave', 'drop'].forEach(evt => {
+    uploadBox.addEventListener(evt, (e) => {
+      e.preventDefault();
+      uploadBox.style.borderColor = '';
+    });
+  });
+  uploadBox.addEventListener('drop', (e) => {
+    if (e.dataTransfer.files.length > 0) {
+      uploadDocs(e.dataTransfer.files);
+    }
+  });
+
+  // 초기 로드
+  loadMe();
+  loadSessionList();
+</script>
+</body>
+</html>

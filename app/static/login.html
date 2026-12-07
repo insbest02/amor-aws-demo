@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>로그인</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png">
+<meta name="theme-color" content="#14161c">
+<style>
+  :root {
+    --bg: #14161c;
+    --card: #ffffff;
+    --text: #1a1d23;
+    --text-dim: #6b7280;
+    --accent: #3b6ef6;
+    --border: #e2e5eb;
+    --error-bg: #fef2f2;
+    --error-border: #f5b5b0;
+    --error-text: #c0392b;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+    background: radial-gradient(circle at 50% 0%, #1c2033 0%, var(--bg) 60%);
+    color: var(--text);
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .login-card {
+    width: 100%;
+    max-width: 360px;
+    background: var(--card);
+    border-radius: 16px;
+    padding: 36px 30px 30px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+  }
+  .logo-wrap {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 18px;
+  }
+  .logo-wrap img {
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+  }
+  h1 {
+    font-size: 17px;
+    font-weight: 700;
+    text-align: center;
+    margin: 0 0 6px;
+  }
+  .subtitle {
+    font-size: 12.5px;
+    color: var(--text-dim);
+    text-align: center;
+    margin: 0 0 26px;
+  }
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+    display: block;
+  }
+  input {
+    width: 100%;
+    background: #f7f8fa;
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 9px;
+    padding: 11px 12px;
+    font-size: 14px;
+    outline: none;
+    font-family: inherit;
+  }
+  input:focus {
+    border-color: var(--accent);
+    background: #ffffff;
+  }
+  button {
+    margin-top: 6px;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 9px;
+    padding: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  #error-msg {
+    display: none;
+    background: var(--error-bg);
+    border: 1px solid var(--error-border);
+    color: var(--error-text);
+    font-size: 12.5px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    margin-bottom: 4px;
+  }
+  #error-msg.show {
+    display: block;
+  }
+  .footer-note {
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 22px;
+  }
+</style>
+</head>
+<body>
+  <div class="login-card">
+    <div class="logo-wrap">
+      <img src="/static/icons/icon-192.png" alt="logo">
+    </div>
+    <h1 id="app-title">AI Assistant</h1>
+    <p class="subtitle">Sign in to continue</p>
+
+    <div id="error-msg"></div>
+
+    <form id="login-form">
+      <div>
+        <label for="username">Username</label>
+        <input type="text" id="username" autocomplete="username" autofocus required>
+      </div>
+      <div>
+        <label for="password">Password</label>
+        <input type="password" id="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" id="submit-btn">Sign in</button>
+    </form>
+
+    <div class="footer-note">Powered by Claude</div>
+  </div>
+
+<script>
+  // 회사명(브라우저 탭 제목/헤더 문구)은 서버 설정과 맞춰 자동으로 채움
+  fetch('/health').then(r => r.json()).then(data => {
+    if (data.company) {
+      document.title = data.company + ' — 로그인';
+      document.getElementById('app-title').textContent = data.company;
+    }
+  }).catch(() => {});
+
+  const form = document.getElementById('login-form');
+  const errorMsg = document.getElementById('error-msg');
+  const submitBtn = document.getElementById('submit-btn');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorMsg.classList.remove('show');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Signing in...';
+
+    try {
+      const res = await fetch('/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: document.getElementById('username').value,
+          password: document.getElementById('password').value,
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errorMsg.textContent = data.detail || 'Sign in failed.';
+        errorMsg.classList.add('show');
+        return;
+      }
+      window.location.href = '/';
+    } catch (err) {
+      errorMsg.textContent = 'Could not reach the server: ' + err.message;
+      errorMsg.classList.add('show');
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Sign in';
+    }
+  });
+</script>
+</body>
+</html>

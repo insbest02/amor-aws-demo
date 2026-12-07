@@ -1,0 +1,11 @@
+services:
+  ax-chatbot:
+    build: .
+    ports:
+      - "80:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data      # DB·이력대장·업로드 사진 (EC2 EBS 디스크에 보존)
+      - ./docs:/app/docs
+    restart: unless-stopped
